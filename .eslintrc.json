@@ -1,0 +1,39 @@
+{
+  "extends": "next/core-web-vitals",
+  "rules": {
+    "@next/next/no-html-link-for-pages": [
+      "error",
+      {
+        // Specify exceptions by providing an array of objects for each exception
+        // In this case, we're disabling the rule for specific href values
+        "pages": [
+          { "href": "/api/auth/logout/', resolve: 'anchor" },
+          { "href": "/api/auth/login/', resolve: 'anchor" }
+        ]
+      } 
+    ]
+  }
+}
+// {
+//   "extends": [
+//     "eslint:recommended",
+//     "plugin:react/recommended",
+//     "plugin:@typescript-eslint/recommended",
+//     "prettier"
+//   ],
+//   "plugins": ["react", "@typescript-eslint", "prettier"],
+//   "parser": "@typescript-eslint/parser",
+//   "parserOptions": {
+//     "ecmaVersion": 14,
+//     "sourceType": "module",
+//     "ecmaFeatures": {
+//       "jsx": true
+//     }
+//   },
+//   "settings": {
+//     "react": {
+//       "version": "detect"
+//     }
+//   },
+//   "rules": {}
+// }
