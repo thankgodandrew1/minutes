@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import QuoteCard from './QuoteCard';
-import { useUser } from "@auth0/nextjs-auth0/client";
-import debounce from 'lodash.debounce';
+import { useUser } from '@auth0/nextjs-auth0/client';
+import ExploreDisplay from './ExploreDisplay';
+import ExploreButtons from './ExploreButtons';
+import LoadingSpinner from '../LoadingSpinner';
+import {
+  AiOutlineStar,
+  AiFillStar,
+  AiOutlineHeart,
+  AiFillHeart,
+} from 'react-icons/ai';
+import { formatLikes } from '@/utils/formatLikes';
 
 interface Quote {
   _id: string;
@@ -14,89 +22,202 @@ interface Quote {
 
 const ExploreQuotes: React.FC = () => {
   const { user } = useUser();
-  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [quote, setQuote] = useState<Quote | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [gradient, setGradient] = useState<string>("bg-gradient-to-r from-purple-900 to-blue-900");
+  const [isFavorited, setIsFavorited] = useState(false);
+  const [likes, setLikes] = useState(0);
+  const [hasLiked, setHasLiked] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null); 
 
-  const fetchQuotes = useCallback(async (page: number) => {
+  // Fetch tags from the backend
+  const fetchTags = useCallback(async () => {
     try {
-      const res = await fetch(`/api/quotes?random=true&page=${page}`);
+      const res = await fetch('/api/quotes?tags=true');
       if (res.ok) {
         const data = await res.json();
-        setQuotes(prevQuotes => [...prevQuotes, ...data.quotes]);
-        if (data.quotes.length === 0) {
-          setHasMore(false);
-        }
-      } else {
-        setError("Failed to fetch quotes");
+        setTags(data.tags);
       }
     } catch (error) {
-      setError("Error fetching quotes");
+      console.error('Error fetching tags:', error);
+    }
+  }, []);
+
+  const fetchSingleQuote = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      let queryUrl = `/api/quotes?random=true&page=1&limit=1`;
+
+      if (selectedTag) {
+        queryUrl += `&tag=${selectedTag}`;
+      }
+
+      const res = await fetch(queryUrl);
+      if (res.ok) {
+        const data = await res.json();
+        const fetchedQuote = data.quotes[0];
+        setQuote(fetchedQuote);
+        setLikes(fetchedQuote.likes?.length || 0);
+
+        if (user) {
+          const favoriteRes = await fetch(
+            `/api/favorites?userSub=${user.sub}&quoteId=${fetchedQuote._id}`,
+          );
+          if (favoriteRes.ok) {
+            const favoriteData = await favoriteRes.json();
+            setIsFavorited(favoriteData.isFavorited);
+          }
+
+          const likeRes = await fetch(
+            `/api/likes?userSub=${user.sub}&quoteId=${fetchedQuote._id}`,
+          );
+          if (likeRes.ok) {
+            const likeData = await likeRes.json();
+            setHasLiked(likeData.hasLiked);
+          }
+        }
+      } else {
+        setError('Failed to fetch quote');
+      }
+    } catch (error) {
+      setError('Error fetching quote');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user, selectedTag]);
 
   useEffect(() => {
-    fetchQuotes(page);
-  }, [page, fetchQuotes]);
+    fetchTags(); // Fetch tags when the component mounts
+    fetchSingleQuote(); // Fetch a quote based on the selected tag
+  }, [fetchSingleQuote, fetchTags]);
 
-  useEffect(() => {
-    const gradients = [
-      "bg-gradient-to-r from-blue-500 to-teal-500",
-      "bg-gradient-to-r from-blue-400 to-indigo-500",
-      "bg-gradient-to-r from-blue-600 to-gray-600",
-      "bg-gradient-to-r from-blue-300 to-blue-600",
-      "bg-gradient-to-r from-cyan-400 to-blue-500",
-      "bg-gradient-to-r from-blue-200 to-blue-400",
-      "bg-gradient-to-r from-blue-700 to-blue-900",
-      "bg-gradient-to-r from-sky-400 to-blue-500",
-      "bg-gradient-to-r from-blue-500 to-purple-500",
-      "bg-gradient-to-r from-blue-600 to-pink-400"
-    ];
+  const handleNewQuote = () => {
+    fetchSingleQuote();
+  };
 
-    const randomGradient = gradients[Math.floor(Math.random() * gradients.length)];
-    setGradient(randomGradient);
-  }, []);
-
-  const handleScroll = debounce(() => {
-    if (window.innerHeight + document.documentElement.scrollTop !== document.documentElement.offsetHeight || loading) {
-      return;
+  const handleFavoriteToggle = async () => {
+    if (user && quote) {
+      try {
+        const res = await fetch(
+          `/api/favorites?userSub=${user.sub}&quoteId=${quote._id}`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setIsFavorited(data.action === 'added');
+        }
+      } catch (error) {
+        console.error('Error updating favorite status:', error);
+      }
     }
-    if (hasMore) {
-      setPage(prevPage => prevPage + 1);
+  };
+
+  const handleLikeToggle = async () => {
+    if (user && quote) {
+      try {
+        const res = await fetch(
+          `/api/likes?userSub=${user.sub}&quoteId=${quote._id}`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setHasLiked(data.action === 'added');
+          setLikes(
+            (prevLikes) => prevLikes + (data.action === 'added' ? 1 : -1),
+          );
+        }
+      } catch (error) {
+        console.error('Error updating like status:', error);
+      }
     }
-  }, 200);
-
-  useEffect(() => {
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [handleScroll]);
-
-  if (loading && quotes.length === 0) {
-    return <p>Loading...</p>;
-  }
+  };
 
   return (
-    <div className={`min-h-screen ${gradient} flex flex-col items-center font-body`}>
-      <div className="bg-white m-4 rounded-lg shadow-lg overflow-hidden w-full max-w-2xl p-8">
-        <h1 className="text-4xl font-bold text-center font-heading text-gray-900 mb-8">Explore Quotes</h1>
-        {error && <p className="text-red-500 text-center mb-4">{error}</p>}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {quotes.map((quote) => (
-            <div
-              key={quote._id}
-              className={`p-4 rounded-lg shadow-lg ${quote.backgroundColor || 'bg-gray-500'} text-white`}
-            >
-              <QuoteCard quote={quote} showEditAndDelete={false} />
-            </div>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-blue-100 rounded-3xl relative">
+      <LoadingSpinner isLoading={loading} />
+      {error && <p className="text-red-500 text-center mb-4">{error}</p>}
+
+      {/* Tag selection dropdown */}
+      <div className="mb-4">
+        <label htmlFor="tag-select" className="block text-center text-xl mb-2">
+          Filter by Tag:
+        </label>
+        <select
+          id="tag-select"
+          value={selectedTag || ''}
+          onChange={(e) => setSelectedTag(e.target.value || null)}
+          className="border p-2 rounded-lg shadow-md"
+        >
+          <option value="">All Tags</option>
+          {tags.map((tag) => (
+            <option key={tag} value={tag}>
+              {tag}
+            </option>
           ))}
-        </div>
-        {loading && <p className="text-center mt-4">Loading more...</p>}
+        </select>
       </div>
+
+      {quote && (
+        <ExploreDisplay
+          quote={quote.quoteText}
+          author={quote.authorName}
+          backgroundColor={quote.backgroundColor}
+          onNewQuote={handleNewQuote}
+          loading
+        >
+          <ExploreButtons
+            quoteContent={quote.quoteText}
+            authorName={quote.authorName}
+          />
+
+          <div className="absolute top-4 right-4 flex space-x-[-7px]">
+            <button
+              className="bg-[rgba(255,255,255,0.7)] text-yellow-500 hover:bg-yellow-500 hover:text-white 
+               px-2 h-12 w-12 mr-3 flex items-center justify-center rounded-full shadow-lg 
+               transition-all duration-200 border border-solid border-gray-300"
+              title={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={handleFavoriteToggle}
+            >
+              {isFavorited ? (
+                <AiFillStar className="text-3xl" />
+              ) : (
+                <AiOutlineStar className="text-3xl" />
+              )}
+            </button>
+
+            <button
+              className="bg-[rgba(255,255,255,0.7)] text-pink-500 hover:bg-pink-500 hover:text-white 
+               px-2 h-12 w-12 flex items-center justify-center rounded-full shadow-lg 
+               transition-all duration-200 border border-solid border-gray-300"
+              title={hasLiked ? 'Unlike' : 'Like'}
+              onClick={handleLikeToggle}
+            >
+              {hasLiked ? (
+                <AiFillHeart className="text-3xl" />
+              ) : (
+                <AiOutlineHeart className="text-3xl" />
+              )}
+
+              {likes > 0 && (
+                <span
+                  className="absolute top-0 right-0 bg-white text-black opacity-1 font-bold font-heading text-xs rounded-full w-6 h-6 
+                      flex items-center justify-center transform translate-x-2 -translate-y-2"
+                >
+                  {likes}
+                </span>
+              )}
+            </button>
+          </div>
+        </ExploreDisplay>
+      )}
     </div>
   );
 };

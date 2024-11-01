@@ -12,7 +12,7 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
 
   try {
     const options = {};
-    console.log('Connection to MongoDB was successful');
+    // console.log('Connection to MongoDB was successful');
     return await mongoose.connect(MONGODB_URI, options);
   } catch (error) {
     throw new Error(`Error connecting to MongoDB: ${error}`);

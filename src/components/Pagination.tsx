@@ -24,7 +24,7 @@ const Pagination: React.FC<PaginationProps> = ({
       onPageChange(inputPage);
     } else {
       // Display error or handle invalid page number
-      console.error('Invalid page number');
+      // console.error('Invalid page number');
     }
   };
 

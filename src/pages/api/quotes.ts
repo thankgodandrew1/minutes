@@ -2,37 +2,46 @@ import { connectToDatabase } from '@/utils/db';
 import Quote from '@/models/Quote';
 import { NextApiRequest, NextApiResponse } from 'next';
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse,
+) {
   try {
     await connectToDatabase();
 
     const userSub = req.body.userSub || req.query.userSub;
     const page = parseInt(req.query.page as string) || 1;
-    const limit = 10; 
+    const limit = 1000000000000;
     const skip = (page - 1) * limit;
 
     if (req.method === 'GET') {
-      const { quoteId, random } = req.query;
+      const { quoteId, random, tags, tag } = req.query; 
+
+      if (tags) {
+        const tags = await Quote.distinct('tags');
+        return res.status(200).json({ tags });
+      }
 
       if (random) {
-        // Fetch paginated random quotes
-        const quotes = await Quote.aggregate([{ $sample: { size: 100000 } }])
-          .skip(skip)
-          .limit(limit);
-        return res.status(200).json({ quotes });
-      } else if (quoteId) {
-        // Fetch specific quote
-        try {
-          const quote = await Quote.findOne({ _id: quoteId, userId: userSub });
-          if (!quote) {
-            return res.status(404).json({ error: 'Quote not found' });
-          }
-          return res.status(200).json({ quote });
-        } catch (error) {
-          return res.status(500).json({ error: 'Internal server error' });
+        let query = {};
+
+        if (tag) {
+          query = { tags: tag }; // Filter by selected tag
         }
+
+        const totalQuotes = await Quote.countDocuments(query);
+        const randomSkip = Math.floor(Math.random() * totalQuotes);
+        const quotes = await Quote.find(query).skip(randomSkip).limit(limit);
+        return res.status(200).json({ quotes });
+      }
+
+      if (quoteId) {
+        const quote = await Quote.findOne({ _id: quoteId, userId: userSub });
+        if (!quote) {
+          return res.status(404).json({ error: 'Quote not found' });
+        }
+        return res.status(200).json({ quote });
       } else {
-        // Fetch paginated quotes for the authenticated user
         const quotes = await Quote.find({ userId: userSub })
           .skip(skip)
           .limit(limit);
@@ -51,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           authorName,
           tags,
           backgroundColor,
-          createdAt: Date.now()
+          createdAt: Date.now(),
         });
 
         const savedQuote = await newQuote.save();
@@ -78,23 +87,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const updatedQuote = await Quote.findOneAndUpdate(
         { _id: quoteId, userId: userSub },
         { $set: updatedQuoteData, updatedAt: Date.now() },
-        { new: true }
+        { new: true },
       );
 
       if (!updatedQuote) {
-        return res.status(404).json({ error: 'Quote not found or unauthorized' });
+        return res
+          .status(404)
+          .json({ error: 'Quote not found or unauthorized' });
       }
 
       res.status(200).json({ success: true, quote: updatedQuote });
     } else if (req.method === 'DELETE') {
       const { id } = req.query;
 
-      const deletedQuote = await Quote.findOneAndDelete({ _id: id, userId: userSub });
+      const deletedQuote = await Quote.findOneAndDelete({
+        _id: id,
+        userId: userSub,
+      });
 
       if (!deletedQuote) {
         return res
-        .status(404)
-        .json({ error: 'Quote not found or unauthorized' });
+          .status(404)
+          .json({ error: 'Quote not found or unauthorized' });
       }
 
       res.status(200).json({ success: true, deletedQuote });
