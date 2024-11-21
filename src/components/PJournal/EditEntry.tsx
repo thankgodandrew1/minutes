@@ -214,7 +214,7 @@ export const EditEntry: React.FC<EditEntryProps> = ({
             tags={tagsArray.map((text, id) => ({
               id: id.toString(),
               text,
-              className: 'my-tag-class', // Ensure className is included
+              className: 'my-tag-class',
             }))}
             handleDelete={(index) => {
               const tagsCopy = [...tagsArray];
@@ -242,25 +242,25 @@ export const EditEntry: React.FC<EditEntryProps> = ({
             placeholder="Press enter to add a tag"
             classNames={{
               tags: 'my-tags',
-              tagInput: 'my-tag-input', // Add required properties
-              tagInputField: 'my-tag-input-field', // Add required properties
-              selected: 'my-selected-tag', // Add required properties
+              tagInput: 'my-tag-input', 
+              tagInputField: 'my-tag-input-field', 
+              selected: 'my-selected-tag', 
               tag: 'my-tag',
               remove: 'my-tag-remove',
               suggestions: 'my-tag-suggestions',
-              activeSuggestion: 'my-active-suggestion', // Add required properties
-              editTagInput: 'my-edit-tag-input', // Add required properties
-              editTagInputField: 'my-edit-tag-input-field', // Add required properties
-              clearAll: 'my-clear-all-tags', // Add required properties
+              activeSuggestion: 'my-active-suggestion', 
+              editTagInput: 'my-edit-tag-input', 
+              editTagInputField: 'my-edit-tag-input-field', 
+              clearAll: 'my-clear-all-tags', 
             }}
           />
         </div>
 
-        <div className="font-[500]">
+        <div className="font-[500] font-heading">
           <button
             onClick={handleEdit}
             disabled={editingEntry}
-            className="bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 font-sans"
+            className="bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800"
           >
             {editingEntry ? 'Saving Changes...' : 'Save Changes'}
           </button>
@@ -271,7 +271,7 @@ export const EditEntry: React.FC<EditEntryProps> = ({
               )} */}
           <button
             onClick={onCancel}
-            className="bg-red-600 text-white rounded-md px-4 py-2 ml-3 mt-2 hover:bg-red-700 font-sans"
+            className="bg-red-600 text-white rounded-md px-4 py-2 ml-3 mt-2 hover:bg-red-700"
           >
             Cancel
           </button>

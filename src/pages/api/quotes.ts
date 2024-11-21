@@ -54,11 +54,14 @@ export default async function handler(
           return res.status(400).json({ error: 'Please fill in all fields' });
         }
 
+        // Capitalize each tag
+        const normalizedTags = tags.map((tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase());
+
         const newQuote = new Quote({
           userId: userSub,
           quoteText,
           authorName,
-          tags,
+          tags: normalizedTags,
           backgroundColor,
           createdAt: Date.now(),
         });
@@ -77,10 +80,13 @@ export default async function handler(
         return res.status(400).json({ error: 'Please fill in all fields' });
       }
 
+      // Capitalize each tag
+      const normalizedTags = tags.map((tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase());
+
       const updatedQuoteData = {
         quoteText,
         authorName,
-        tags,
+        tags: normalizedTags,
         backgroundColor,
       };
 

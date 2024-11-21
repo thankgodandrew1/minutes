@@ -229,17 +229,17 @@ export const EditGoal: React.FC<EditGoalProps> = ({
             className="w-full border rounded-md p-2 mb-4 md:m-2 focus:outline-none focus:border-blue-500"
           />
         </div>
-        <div className="font-[500]">
+        <div className="font-[500] font-heading">
           <button
             onClick={handleEdit}
             disabled={editingGoal}
-            className="bg-blue-800 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 font-sans"
+            className="bg-blue-800 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-900"
           >
             {editingGoal ? 'Saving Changes...' : 'Save Changes'}
           </button>
           <button
             onClick={onCancel}
-            className="bg-red-600 text-white rounded-md px-4 py-2 ml-3 mt-2 hover:bg-red-700 font-sans"
+            className="bg-red-600 text-white rounded-md px-4 py-2 ml-3 mt-2 hover:bg-red-700"
           >
             Cancel
           </button>

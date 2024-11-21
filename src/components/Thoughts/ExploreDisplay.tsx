@@ -1,7 +1,7 @@
 interface QuoteDisplayProps {
   quote: string;
   author: string;
-  backgroundColor: string; // Add backgroundColor prop
+  backgroundColor: string; 
   loading: boolean;
   onNewQuote: () => void;
   children: React.ReactNode;
@@ -10,7 +10,7 @@ interface QuoteDisplayProps {
 export default function ExploreDisplay({
   quote,
   author,
-  backgroundColor, // Destructure backgroundColor prop
+  backgroundColor,
   loading,
   onNewQuote,
   children,
@@ -18,7 +18,7 @@ export default function ExploreDisplay({
   return (
     <div
       className={`lg:w-[650px] sm:w-[90%] p-[40px] rounded-[20px] min-h-[50vh] relative ${backgroundColor} `}
-      style={{ backgroundColor }} // Apply the backgroundColor
+      style={{ backgroundColor }} 
     >
       {/* Title */}
       <h1 className="text-4xl font-semibold font-heading text-center mb-4 pt-5">

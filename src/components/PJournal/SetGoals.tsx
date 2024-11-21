@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useUser } from '@auth0/nextjs-auth0/client';
+import { FaCheckCircle } from 'react-icons/fa';
 
 export default function SetGoals() {
   const { user } = useUser();
@@ -142,16 +143,27 @@ export default function SetGoals() {
         <button
           onClick={createGoal}
           disabled={creatingGoal}
-          className="w-full block md:text-left md:w-fit bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800"
+          className="w-full block md:text-left md:w-fit bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 transition duration-300 md:flex items-center justify-center space-x-2"
         >
-          {creatingGoal ? 'Creating Goal...' : 'Create Goal'}
-        </button>
+          {creatingGoal ? (
+            <>
+              <FaCheckCircle />
+              <span>Adding Goal...</span>
+            </>
+          ) : (
+            <>
+              <FaCheckCircle />
+              <span>Create Goal</span>
+            </>
+          )}
+          </button>
         {successMessage && (
           <div
             className="flex items-center absolute top-[-26px] right-0 mr-4 mt-[-95px] bg-green-700 text-white p-1 rounded
           shadow-md animate-slide-in-right font-semibold z-10"
           >
             {successMessage}
+            <FaCheckCircle className="ml-1" />
           </div>
         )}
       </div>

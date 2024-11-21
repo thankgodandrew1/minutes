@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
 import 'react-quill/dist/quill.snow.css';
 import { WithContext as ReactTags } from 'react-tag-input';
 import { useUser } from '@auth0/nextjs-auth0/client';
-// import { useRouter } from 'next/router';
+// import { useRouter } from 'next/router';n
 import { v4 as uuidv4 } from 'uuid';
 import ReactQuill from 'react-quill';
 import { FaCheckCircle } from 'react-icons/fa';
@@ -275,6 +275,7 @@ export default function EntryCreation() {
         )}
         <input
           type="date"
+          name='date'
           value={newEntryDate}
           onChange={(e) => setNewEntryDate(e.target.value)}
           className="w-full md:w-[12%] border rounded-md p-2 mb-4 focus:outline-none focus:border-blue-500"
@@ -328,13 +329,24 @@ export default function EntryCreation() {
           />
         </div>
 
-        <button
+        <button 
           onClick={createEntry}
           disabled={creatingEntry}
-          className="w-full block md:text-left md:w-fit bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 transition duration-300"
-        >
-          {creatingEntry ? 'Adding Entry...' : 'Create Entry'}
-        </button>
+          className="w-full md:text-left md:w-fit bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 transition duration-300 flex items-center justify-center space-x-2"
+          >
+          {creatingEntry ? (
+            <>
+              <FaCheckCircle />
+              <span>Adding Entry...</span>
+            </>
+          ) : (
+            <>
+              <FaCheckCircle />
+              <span>Create Entry</span>
+            </>
+          )}
+          </button>
+
         {successMessage && (
           <div
             className="flex items-center absolute top-[-26px] right-0 mr-4 mt-[-95px] bg-green-700 text-white p-1 rounded

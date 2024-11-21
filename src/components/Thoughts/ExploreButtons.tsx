@@ -1,5 +1,6 @@
 import React from 'react';
-import { FaTwitter, FaFacebook, FaCopy, FaVolumeUp } from 'react-icons/fa';
+import { FaFacebook, FaCopy, FaVolumeUp } from 'react-icons/fa';
+import { FaXTwitter } from 'react-icons/fa6'
 
 interface DQuote {
   quoteContent: string;
@@ -38,10 +39,10 @@ export default function ExploreButtons({ quoteContent, authorName }: DQuote) {
         href={tweetUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-blue-500 my-1 mx-2 h-12 w-12 flex items-center justify-center rounded-full 
-                   bg-white shadow-lg hover:bg-blue-500 hover:text-white transition-all duration-200"
+        className="text-black my-1 mx-2 h-12 w-12 flex items-center justify-center rounded-full 
+                   bg-white shadow-lg hover:bg-black hover:text-white transition-all duration-200"
       >
-        <FaTwitter className="text-xl" />
+        <FaXTwitter className="text-xl" />
       </a>
 
       {/* Facebook button */}

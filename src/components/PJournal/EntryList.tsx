@@ -66,7 +66,7 @@ export default function EntryList() {
     currentPage * itemsPerPage,
   );
   const handleSearch = () => {
-    const disallowedCharacters = /[!@#$%^&*()_+={}\[\]:;"'<>,.?/~\\|]/;
+    const disallowedCharacters = /[!@#$%^&*_+={}\[\]:;"'<>,.?/~\\|]/;
 
     if (disallowedCharacters.test(searchTerm)) {
       setErrorMessage('Search term contains disallowed characters.');
@@ -187,7 +187,7 @@ export default function EntryList() {
               {entry.description}
               <span className="text-sm font-extrabold text-blue-900">
                 {' '}
-                -{' '}
+                ~{' '}
                 {moment(entry.date).format('MMMM D, YYYY')}
               </span>
             </p>

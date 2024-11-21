@@ -172,7 +172,7 @@ const EditQuote: React.FC<EditQuoteProps> = ({
             />
           </div>
           <div>
-            <label className="block mb-2 text-base font-semibold">Tags</label>
+            <label className="block mb-2 text-base font-semibold">Tags (comma-seperated)</label>
             <input
               type="text"
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"

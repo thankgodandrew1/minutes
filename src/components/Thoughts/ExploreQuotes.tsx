@@ -29,7 +29,8 @@ const ExploreQuotes: React.FC = () => {
   const [likes, setLikes] = useState(0);
   const [hasLiked, setHasLiked] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null); 
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState<string>(''); // Search term for tag filtering
 
   // Fetch tags from the backend
   const fetchTags = useCallback(async () => {
@@ -140,29 +141,49 @@ const ExploreQuotes: React.FC = () => {
     }
   };
 
+  // Filter tags based on search term
+  const filteredTags = tags.filter(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-blue-100 rounded-3xl relative">
       <LoadingSpinner isLoading={loading} />
       {error && <p className="text-red-500 text-center mb-4">{error}</p>}
 
-      {/* Tag selection dropdown */}
-      <div className="mb-4">
-        <label htmlFor="tag-select" className="block text-center text-xl mb-2">
+      {/* Tag selection with search */}
+      <div className="mb-4 w-80 font-body">
+        <label htmlFor="tag-select" className="block text-left font-heading text-xl mb-1 font-semibold">
           Filter by Tag:
         </label>
-        <select
-          id="tag-select"
-          value={selectedTag || ''}
-          onChange={(e) => setSelectedTag(e.target.value || null)}
-          className="border p-2 rounded-lg shadow-md"
-        >
-          <option value="">All Tags</option>
-          {tags.map((tag) => (
-            <option key={tag} value={tag}>
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search tags..."
+          className="border p-2 w-full rounded-lg mb-2 shadow-md"
+        />
+        <div className="border rounded-lg shadow-md max-h-20 overflow-y-auto bg-white">
+          <div
+            onClick={() => {
+              setSelectedTag(null);
+              setSearchTerm('');
+            }}
+            className={`p-2 hover:bg-blue-100 cursor-pointer ${!selectedTag ? 'bg-blue-100 font-semibold' : ''}`}
+          >
+            All Tags
+          </div>
+          {filteredTags.map((tag) => (
+            <div
+              key={tag}
+              onClick={() => {
+                setSelectedTag(tag);
+                setSearchTerm(tag); // Update search term with selected tag
+              }}
+              className={`p-2 hover:bg-blue-100 cursor-pointer ${selectedTag === tag ? 'bg-blue-100 font-semibold' : ''}`}
+            >
               {tag}
-            </option>
+            </div>
           ))}
-        </select>
+        </div>
       </div>
 
       {quote && (
@@ -211,7 +232,7 @@ const ExploreQuotes: React.FC = () => {
                   className="absolute top-0 right-0 bg-white text-black opacity-1 font-bold font-heading text-xs rounded-full w-6 h-6 
                       flex items-center justify-center transform translate-x-2 -translate-y-2"
                 >
-                  {likes}
+                  {formatLikes(likes)}
                 </span>
               )}
             </button>
