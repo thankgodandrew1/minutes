@@ -12,7 +12,7 @@ export default function Header() {
   };
 
   return (
-    <header className="font-heading py-4 bg-gradient-to-l from-blue-800 to-blue-600 text-white text-center">
+    <header className="font-heading py-4 bg-softBlack text-white text-center">
       <div className="flex items-center justify-between">
         <div className="flex items-center">
           <Image
@@ -27,24 +27,30 @@ export default function Header() {
         {user ? (
           <div className="lg:flex items-center block">
             <Link
-              className="mr-[20px] bg-gradient-to-br from-blue-400 to-blue-600 p-2 rounded-[8px] transition-colors duration-300 hover:bg-blue-600"
+              className="mr-[20px] bg-blacky p-2 rounded-[8px] transition-colors duration-300 hover:bg-blackyHover"
               href="/"
             >
               Home
             </Link>
             <Link
-              className="mr-[20px] bg-gradient-to-bl from-blue-400 to-blue-600 p-2 rounded-[8px] transition-colors duration-300 hover:bg-blue-600"
+              className="mr-[20px] bg-blacky p-2 rounded-[8px] transition-colors duration-300 hover:bg-blackyHover"
               title="Personal Journal"
               href="/journal"
             >
               P-Journal
             </Link>
             <Link
-              className="mr-[20px] bg-gradient-to-br from-blue-400 to-blue-600 p-2 rounded-[8px] transition-colors duration-300 hover:bg-blue-600"
+              className="mr-[20px] bg-blacky p-2 rounded-[8px] transition-colors duration-300 hover:bg-blackyHover"
               title="Inspirational Quotes"
               href="/quotes-dashboard"
             >
               Thoughts
+            </Link><Link
+              className="mr-[20px] bg-blacky p-2 rounded-[8px] transition-colors duration-300 hover:bg-blackyHover"
+              title="Capture Minutes"
+              href="/minutes"
+            >
+              Minutes
             </Link>
             <span className="mr-2">Welcome, {user.name}</span>
             <div className="relative inline-block text-left">

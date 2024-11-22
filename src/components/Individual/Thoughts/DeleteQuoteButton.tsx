@@ -1,7 +1,7 @@
 // import { useRouter } from 'next/router';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { AiOutlineDelete } from 'react-icons/ai';
-import Modal from '../Modal';
+import Modal from '../../Modal';
 import { useState } from 'react';
 
 interface DeleteQuoteProps {

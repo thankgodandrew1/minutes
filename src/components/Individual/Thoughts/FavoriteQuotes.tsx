@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useUser } from "@auth0/nextjs-auth0/client";
 import QuoteCard from "./QuoteCard";
-import LoadingSpinner from "../LoadingSpinner";
-import Pagination from "../Pagination";
+import LoadingSpinner from "../../LoadingSpinner";
+import Pagination from "../../Pagination";
 import { useRouter } from "next/router";
 import SearchBar from "./SearchBar";
 

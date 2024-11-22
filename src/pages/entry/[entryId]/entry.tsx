@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { EditEntry } from '@/components/PJournal/EditEntry';
-import EntryDetails from '@/components/PJournal/EntryDetails';
+import { EditEntry } from '@/components/Individual/PJournal/EditEntry';
+import EntryDetails from '@/components/Individual/PJournal/EntryDetails';
 import Layout from '@/components/Layout';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import GoBackButton from '@/components/GoBackButton';
-import { DeleteEntryButton } from '@/components/PJournal/DeleteEntryButton';
+import { DeleteEntryButton } from '@/components/Individual/PJournal/DeleteEntryButton';
 import { FaCheckCircle } from 'react-icons/fa';
 import { AiOutlineEdit } from 'react-icons/ai';
 import { useUser } from '@auth0/nextjs-auth0/client';

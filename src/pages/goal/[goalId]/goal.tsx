@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import GoalDetails from '@/components/PJournal/GoalDetails';
-import { EditGoal } from '@/components/PJournal/EditGoal';
+import GoalDetails from '@/components/Individual/PJournal/GoalDetails';
+import { EditGoal } from '@/components/Individual/PJournal/EditGoal';
 import Layout from '@/components/Layout';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import GoBackButton from '@/components/GoBackButton';
-import { DeleteGoalButton } from '@/components/PJournal/DeleteGoalButton';
+import { DeleteGoalButton } from '@/components/Individual/PJournal/DeleteGoalButton';
 import { FaCheckCircle } from 'react-icons/fa';
 import { AiOutlineEdit } from 'react-icons/ai';
 import { useUser } from '@auth0/nextjs-auth0/client';

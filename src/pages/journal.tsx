@@ -1,15 +1,19 @@
 import Layout from '@/components/Layout';
-import React from 'react';
+// import React, { useEffect } from 'react';
 import Head from 'next/head';
-import EntryCreation from '@/components/PJournal/EntryCreation';
 import { useState } from 'react';
-import EntryList from '@/components/PJournal/EntryList';
-import SetGoals from '@/components/PJournal/SetGoals';
-import GoalsList from '@/components/PJournal/GoalsList';
-import GoalProgressTracker from '@/components/PJournal/GoalProgressTracker';
-import Navigation from '@/components/PJournal/Navigation';
+import Navigation from '@/components/Individual/PJournal/Navigation';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
+import LoadingSpinner from '@/components/LoadingSpinner';
+
+// dynamic import of components that use 'document' to avoid server side rendering (ssr)
+const EntryCreation = dynamic(() => import('@/components/Individual/PJournal/EntryCreation'), { ssr: false });
+const EntryList = dynamic(() => import('@/components/Individual/PJournal/EntryList'), { ssr: false });
+const SetGoals = dynamic(() => import('@/components/Individual/PJournal/SetGoals'), { ssr: false });
+const GoalsList = dynamic(() => import('@/components/Individual/PJournal/GoalsList'), { ssr: false });
+const GoalProgressTracker = dynamic(() => import('@/components/Individual/PJournal/GoalProgressTracker'), { ssr: false });
 
 export const siteTitle = 'Personal Journal | Minutes';
 
@@ -40,11 +44,11 @@ export default function Journal() {
   };
 
   if (isLoading) {
-    return <div>Loading...</div>
+    return <div><LoadingSpinner isLoading={isLoading} /></div>;
   }
 
   if (!user) {
-    router.push('/');
+    router.push('login');
     return null;
   }
 
@@ -56,7 +60,7 @@ export default function Journal() {
           name="description"
           content="User Personal Journal/Goal Creation Page | Minutes Website"
         />
-        {/* <meta name='viewport' content='...' /> */}
+        <meta name="viewport" content="initial-scale=1.0, width=device-width" />
       </Head>
 
       <div className="p-2">

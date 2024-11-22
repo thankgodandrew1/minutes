@@ -2,8 +2,9 @@ import Layout from '@/components/Layout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
 // import { use } from 'react';
-import Dashboard from '@/components/Thoughts/Dashboard';
+import Dashboard from '@/components/Individual/Thoughts/Dashboard';
 import { useRouter } from 'next/router';
+import LoadingSpinner from '@/components/LoadingSpinner';
 
 export const siteTitle = 'Thoughts | Minutes';
 
@@ -13,11 +14,11 @@ export default function QuotesDashboard() {
   const router = useRouter();
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <div><LoadingSpinner isLoading={isLoading} /></div>;
   }
 
   if (!user) {
-    router.push('/');
+    router.push('login');
     return null;
   }
   return (

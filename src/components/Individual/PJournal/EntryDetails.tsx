@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 // import axios from 'axios';
 import { useUser } from '@auth0/nextjs-auth0/client';
 // import Image from 'next/image';
-import LoadingSpinner from '../LoadingSpinner';
+import LoadingSpinner from '../../LoadingSpinner';
 
 interface Entry {
   _id: string;

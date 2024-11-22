@@ -1,31 +1,38 @@
-// import '@fortawesome/fontawesome-free/css/all.min.css';
-// import React, { useState, useEffect } from 'react';
-import Layout from '@/components/Layout';
+import AccountLayout from '@/components/AccountLayout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
+// import { use } from 'react';
+import FrontPage from '@/components/Minutes/frontPage';
+import { useRouter } from 'next/router';
+import LoadingSpinner from '@/components/LoadingSpinner';
 
-export const siteTitle = 'Home | Minutes';
+export const siteTitle = 'Account | Minutes';
 
-export default function Home() {
-  const { user, isLoading, error } = useUser();
+export default function MinutesFrontPage() {
+  const { user, isLoading } = useUser();
+  
+  const router = useRouter();
+
+  if (isLoading) {
+    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+  }
+
+  if (!user) {
+    router.push('login');
+    return null;
+  }
   return (
-    <Layout>
+    <AccountLayout>
       <Head>
         <title>{siteTitle}</title>
         <meta
           name="description"
-          content="Home Page for Minutes Website | Brigham Young University - Idaho"
+          content="Capture moment that matter to you Minutes Website | Brigham Young University - Idaho"
         ></meta>
-        <meta name="viewport" content="..."></meta>
       </Head>
-      {user ? (
-        <>
-          <p className='font-body'>{user.name}</p>
-          <a href="/api/auth/logout" className='font-body'>Logout</a>
-        </>
-      ) : (
-        <a href="/api/auth/login" className='font-body'>Login</a>
-      )}
-    </Layout>
+      <div className=''>
+      <FrontPage />
+      </div>
+    </AccountLayout>
   );
 }

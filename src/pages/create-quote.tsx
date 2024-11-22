@@ -1,8 +1,9 @@
 import Layout from '@/components/Layout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
-import CreateQuote from '@/components/Thoughts/CreateQuote';
+import CreateQuote from '@/components/Individual/Thoughts/CreateQuote';
 import { useRouter } from 'next/router';
+import LoadingSpinner from '@/components/LoadingSpinner';
 
 export const siteTitle = 'Create Quotes | Minutes';
 
@@ -11,11 +12,11 @@ export default function CreateQuotes() {
   const router = useRouter();
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <div><LoadingSpinner isLoading={isLoading} /></div>;
   }
 
   if (!user) {
-    router.push('/');
+    router.push('login');
     return null; 
   }
 

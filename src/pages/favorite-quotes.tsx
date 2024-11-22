@@ -1,9 +1,10 @@
 import React from 'react';
-import FavoriteQuotes from '@/components/Thoughts/FavoriteQuotes';
+import FavoriteQuotes from '@/components/Individual/Thoughts/FavoriteQuotes';
 import Layout from '@/components/Layout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import LoadingSpinner from '@/components/LoadingSpinner';
 
 const siteTitle = 'Favorite Quotes | Minutes';
 
@@ -12,11 +13,11 @@ const FavoriteQuotesPage = () => {
   const router = useRouter();
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <div><LoadingSpinner isLoading={isLoading} /></div>;
   }
 
   if (!user) {
-    router.push('/');
+    router.push('login');
     return null; 
   }
 

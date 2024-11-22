@@ -1,4 +1,4 @@
-import Header from './Header';
+import Header from './Individual/Header';
 import Footer from './Footer';
 import { ReactNode } from 'react';
 import Head from 'next/head';
