@@ -1,12 +1,12 @@
+// pages/index.tsx
 import AccountLayout from '@/components/AccountLayout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
-// import { use } from 'react';
-import FrontPage from '@/components/Minutes/frontPage';
+import FrontPage from '@/components/frontPage';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
 
-export const siteTitle = 'Account | Minutes';
+export const siteTitle = 'Create Account | Minutes';
 
 export default function MinutesFrontPage() {
   const { user, isLoading } = useUser();

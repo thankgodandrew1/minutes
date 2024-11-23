@@ -91,7 +91,9 @@
   grid-row: span 1;
 }
 
-
+.custom-shadow {
+  text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.9);
+}
 /* :root {
   --foreground-rgb: 0, 0, 0;
   --background-start-rgb: 214, 219, 220;

@@ -10,6 +10,13 @@ export const siteTitle = 'Login | Minutes';
 const LoginPage: React.FC = () => {
   const { user } = useUser();
 
+  // Use the environment variables to construct the sign-up URL
+  const auth0IssuerBaseUrl = process.env.AUTH0_ISSUER_BASE_URL;
+  const auth0ClientId = process.env.AUTH0_CLIENT_ID;
+  const auth0CallbackUrl = process.env.AUTH0_BASE_URL + '/api/auth/callback';
+
+  const signupLink = `${auth0IssuerBaseUrl}/authorize?response_type=code&client_id=${auth0ClientId}&redirect_uri=${auth0CallbackUrl}&scope=openid%20profile%20email&screen_hint=signup`;
+
   return (
     <Layout>
       <Head>
@@ -17,8 +24,9 @@ const LoginPage: React.FC = () => {
         <meta name="description" content="Login page for Minutes application" />
         <meta name="viewport" content="initial-scale=1.0, width=device-width" />
       </Head>
-      <div className="flex flex-col items-center justify-center min-h-screen py-2 bg-gray-100 ">
-        <h1 className="text-4xl font-bold mb-8 font-heading">Welcome to Minutes</h1>
+      <div className="flex flex-col items-center justify-center min-h-screen py-2 bg-gray-100">
+        <h1 className="text-4xl font-bold mb-2 font-heading">Welcome to Minutes</h1>
+        <p className='mb-7 font-body text-[17px]'>We Capture Moments that Matters to You!</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 font-heading w-full max-w-4xl">
           {user ? (
             <>
@@ -38,7 +46,7 @@ const LoginPage: React.FC = () => {
               <AuthCard
                 title="Sign Up"
                 description="Create a new account to start capturing your moments."
-                link="https://dev-1odlj6ww68mbzbi5.us.auth0.com/u/signup?state=hKFo2SBsbkVta0dnVk9BSVE5TXItb0tWaHhQdlU3d1NPT2VSS6Fur3VuaXZlcnNhbC1sb2dpbqN0aWTZIFBfMHpoejRkenF3VnFuWXJVY3lsUHJ3V3BtS2ZLeHR6o2NpZNkgOGRReWJNZXpabkcxY1phU1k3RFlZd0I0S3kxcDdMWkc"
+                link={signupLink}
                 icon={<FaUserPlus size={40} className="text-green-500" />}
               />
             </>
