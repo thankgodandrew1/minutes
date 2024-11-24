@@ -51,7 +51,7 @@ export const EditGoal: React.FC<EditGoalProps> = ({
               headers: {
                 'Content-Type': 'application/json',
               },
-            },
+            }
           );
           if (!response.ok) {
             throw new Error(`Failed to fetch goal: ${response.statusText}`);
@@ -141,7 +141,7 @@ export const EditGoal: React.FC<EditGoalProps> = ({
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ id: goalId, ...updatedGoal }),
-        },
+        }
       );
       if (res.status === 200) {
         onEdit(updatedGoal);
@@ -159,7 +159,9 @@ export const EditGoal: React.FC<EditGoalProps> = ({
   return (
     <div>
       <div className="p-4 md:m-6 bg-gradient-to-r from-blue-600 font-body to-blue-500 rounded-md mt-4 relative">
-        <h2 className="text-2xl font-bold mb-4 text-white font-heading">Edit My Goal</h2>
+        <h2 className="text-2xl font-bold mb-4 text-white font-heading">
+          Edit My Goal
+        </h2>
         {error && (
           <p className="text-reds bg-milk w-fit font-bold mb-2 m-2 p-1 rounded text-lg">
             {error}

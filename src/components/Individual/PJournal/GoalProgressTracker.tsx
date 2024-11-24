@@ -28,7 +28,7 @@ export default function GoalProgressTracker() {
       setIsLoading(true);
       try {
         const response = await axios.get(
-          `/api/goals?userSub=${user.sub}&page=${currentPage}&pageSize=${pageSize}`,
+          `/api/goals?userSub=${user.sub}&page=${currentPage}&pageSize=${pageSize}`
         );
         if (response.status === 200) {
           setGoals(response.data.goals);
@@ -90,7 +90,9 @@ export default function GoalProgressTracker() {
 
   return (
     <div className="p-4 font-body">
-      <h2 className="text-3xl font-bold font-heading mb-4">Track Goal Progress by Status</h2>
+      <h2 className="text-3xl font-bold font-heading mb-4">
+        Track Goal Progress by Status
+      </h2>
       <div className="flex items-center mb-4">
         <label htmlFor="status" className="mr-2">
           Status:

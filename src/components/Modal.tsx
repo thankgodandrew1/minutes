@@ -53,7 +53,9 @@ const Modal: React.FC<ModalProps> = ({
             </svg>
           </button>
         </div>
-        <div className="mb-4 text-lg font-bold font-heading text-black">{title}</div>
+        <div className="mb-4 text-lg font-bold font-heading text-black">
+          {title}
+        </div>
         <div className="mb-6 font-body text-black">{message}</div>
         <div className="flex justify-between font-body">
           <button

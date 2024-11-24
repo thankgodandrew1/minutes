@@ -76,7 +76,9 @@ export default function SetGoals() {
   return (
     <div>
       <div className="p-4 md:m-6 bg-gradient-to-bl from-milk to-blue-200 font-body rounded-md mt-4 relative">
-        <h2 className="text-2xl font-bold mb-4 font-heading">Create New Goal</h2>
+        <h2 className="text-2xl font-bold mb-4 font-heading">
+          Create New Goal
+        </h2>
         {error && (
           <p className="text-reds bg-milk w-fit font-bold mb-2 m-2 p-1 rounded text-lg">
             {error}
@@ -156,7 +158,7 @@ export default function SetGoals() {
               <span>Create Goal</span>
             </>
           )}
-          </button>
+        </button>
         {successMessage && (
           <div
             className="flex items-center absolute top-[-26px] right-0 mr-4 mt-[-95px] bg-green-700 text-white p-1 rounded

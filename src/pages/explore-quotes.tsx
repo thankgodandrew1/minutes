@@ -13,19 +13,26 @@ const ExploreQuotesPage = () => {
   const router = useRouter();
 
   if (isLoading) {
-    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+    return (
+      <div>
+        <LoadingSpinner isLoading={isLoading} />
+      </div>
+    );
   }
 
   if (!user) {
     router.push('login');
-    return null; 
+    return null;
   }
 
   return (
     <Layout>
       <Head>
         <title>{siteTitle}</title>
-        <meta name="description" content="Explore quotes shared by others. Minutes Website | Brigham Young University - Idaho" />
+        <meta
+          name="description"
+          content="Explore quotes shared by others. Minutes Website | Brigham Young University - Idaho"
+        />
       </Head>
       <div>
         <ExploreQuotes />

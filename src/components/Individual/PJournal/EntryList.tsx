@@ -63,7 +63,7 @@ export default function EntryList() {
   };
   const paginatedEntries = entries.slice(
     (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+    currentPage * itemsPerPage
   );
   const handleSearch = () => {
     const disallowedCharacters = /[!@#$%^&*_+={}\[\]:;"'<>,.?/~\\|]/;
@@ -82,11 +82,12 @@ export default function EntryList() {
         entry.title.toLowerCase().includes(searchTermLower);
 
       // const matchesDate = entry.date.toLowerCase().includes(searchTermLower);
-        const searchDate = new Date(searchTermLower);
-        const matchesDate = new Date(entry.date).getTime() === searchDate.getTime();
+      const searchDate = new Date(searchTermLower);
+      const matchesDate =
+        new Date(entry.date).getTime() === searchDate.getTime();
 
       const matchesTag = entry.tags.some((tag) =>
-        tag.toLowerCase().includes(searchTermLower),
+        tag.toLowerCase().includes(searchTermLower)
       );
 
       return containsKeyword || matchesDate || matchesTag;
@@ -183,15 +184,13 @@ export default function EntryList() {
                   </h2>
                 </a>
               </Link>
-            <p className="font-medium mt-2 mb-1 text-base">
-              {entry.description}
-              <span className="text-sm font-extrabold text-blue-900">
-                {' '}
-                ~{' '}
-                {moment(entry.date).format('MMMM D, YYYY')}
-              </span>
-            </p>
-
+              <p className="font-medium mt-2 mb-1 text-base">
+                {entry.description}
+                <span className="text-sm font-extrabold text-blue-900">
+                  {' '}
+                  ~ {moment(entry.date).format('MMMM D, YYYY')}
+                </span>
+              </p>
             </div>
           </li>
         ))}

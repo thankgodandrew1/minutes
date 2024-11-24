@@ -42,7 +42,7 @@ const QuoteCard: React.FC<QuoteCardProps> = ({
       if (user) {
         try {
           const res = await fetch(
-            `/api/favorites?userSub=${user.sub}&quoteId=${quote._id}`,
+            `/api/favorites?userSub=${user.sub}&quoteId=${quote._id}`
           );
           if (res.ok) {
             const data = await res.json();
@@ -60,7 +60,7 @@ const QuoteCard: React.FC<QuoteCardProps> = ({
       if (user) {
         try {
           const res = await fetch(
-            `/api/likes?userSub=${user.sub}&quoteId=${quote._id}`,
+            `/api/likes?userSub=${user.sub}&quoteId=${quote._id}`
           );
           if (res.ok) {
             const data = await res.json();
@@ -90,7 +90,7 @@ const QuoteCard: React.FC<QuoteCardProps> = ({
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-          },
+          }
         );
         if (res.ok) {
           const data = await res.json();
@@ -112,13 +112,13 @@ const QuoteCard: React.FC<QuoteCardProps> = ({
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-          },
+          }
         );
         if (res.ok) {
           const data = await res.json();
           setHasLiked(data.action === 'added');
           setLikes(
-            (prevLikes) => prevLikes + (data.action === 'added' ? 1 : -1),
+            (prevLikes) => prevLikes + (data.action === 'added' ? 1 : -1)
           );
         } else {
           console.error('Failed to update like status');

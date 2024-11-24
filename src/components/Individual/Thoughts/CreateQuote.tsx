@@ -1,7 +1,7 @@
-import React, { useState } from "react";
-import { motion } from "framer-motion";
-import { useUser } from "@auth0/nextjs-auth0/client";
-import axios from "axios";
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import { useUser } from '@auth0/nextjs-auth0/client';
+import axios from 'axios';
 
 // interface Quote {
 //   _id: string;
@@ -13,28 +13,27 @@ import axios from "axios";
 // }
 
 export default function CreateQuote() {
-  const [quoteText, setQuoteText] = useState<string>("");
-  const [authorName, setAuthorName] = useState<string>("");
-  const [tags, setTags] = useState<string>("");
-  const [preview, setPreview] = useState<string>("");
+  const [quoteText, setQuoteText] = useState<string>('');
+  const [authorName, setAuthorName] = useState<string>('');
+  const [tags, setTags] = useState<string>('');
+  const [preview, setPreview] = useState<string>('');
   const [backgroundGradient, setBackgroundGradient] = useState<string>(
-    "bg-gradient-to-br from-blue-400 to-blue-600"
+    'bg-gradient-to-br from-blue-400 to-blue-600'
   );
   const [previewBackground, setPreviewBackground] = useState<string>(
-    "bg-gradient-to-br from-blue-400 to-blue-600"
+    'bg-gradient-to-br from-blue-400 to-blue-600'
   );
   const { user } = useUser();
   const [creatingQuote, setCreatingQuote] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [error, setError] = useState('');
 
-  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<string>>) => (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    setter(event.target.value);
-  };
+  const handleInputChange =
+    (setter: React.Dispatch<React.SetStateAction<string>>) =>
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setter(event.target.value);
+    };
 
-  
   // useEffect(() => {
   //   fetchQuotes();
   // }, [fetchQuotes]);
@@ -44,12 +43,12 @@ export default function CreateQuote() {
       console.error('User is not authenticated');
       return;
     }
-  
+
     if (!quoteText || !authorName || !tags) {
       setError('Please fill in all fields!');
       return;
     }
-  
+
     setCreatingQuote(true);
     setError('');
     try {
@@ -57,14 +56,14 @@ export default function CreateQuote() {
         userSub: user.sub,
         quoteText,
         authorName,
-        tags: tags.split(',').map(tag => tag.trim()),
-        backgroundColor: previewBackground
+        tags: tags.split(',').map((tag) => tag.trim()),
+        backgroundColor: previewBackground,
       });
-  
+
       if (res.status === 201) {
         setQuoteText('');
         setAuthorName('');
-        setTags(''); 
+        setTags('');
         setPreview('');
         setSuccessMessage('Quote created successfully!');
         setTimeout(() => setSuccessMessage(''), 5000);
@@ -77,13 +76,15 @@ export default function CreateQuote() {
       setCreatingQuote(false);
     }
   };
-  
+
   const handlePreview = () => {
     setPreview(`"${quoteText}"`);
   };
 
   return (
-    <div className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-body flex-col justify-center items-center`}>
+    <div
+      className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-body flex-col justify-center items-center`}
+    >
       <div className="container mx-auto p-6 bg-white rounded-lg shadow-lg">
         <motion.h1
           initial={{ opacity: 0, y: -50 }}
@@ -100,7 +101,9 @@ export default function CreateQuote() {
         )}
         <div className="block md:grid md:grid-cols-2 md:gap-6">
           <div>
-            <label className="block mb-2 text-base font-semibold">Quote Text</label>
+            <label className="block mb-2 text-base font-semibold">
+              Quote Text
+            </label>
             <textarea
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
               rows={5}
@@ -110,7 +113,9 @@ export default function CreateQuote() {
             />
           </div>
           <div>
-            <label className="block mb-2 text-base font-semibold">Author Name</label>
+            <label className="block mb-2 text-base font-semibold">
+              Author Name
+            </label>
             <input
               type="text"
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
@@ -120,7 +125,9 @@ export default function CreateQuote() {
             />
           </div>
           <div>
-            <label className="block mb-2 text-base font-semibold">Tags (comma-seperated)</label>
+            <label className="block mb-2 text-base font-semibold">
+              Tags (comma-seperated)
+            </label>
             <input
               type="text"
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
@@ -149,10 +156,14 @@ export default function CreateQuote() {
             </motion.div>
           </div>
           <div className="flex justify-start">
-            {["blue", "green", "yellow", "purple"].map(color => (
+            {['blue', 'green', 'yellow', 'purple'].map((color) => (
               <button
                 key={color}
-                onClick={() => setPreviewBackground(`bg-gradient-to-br from-${color}-400 to-${color}-600`)}
+                onClick={() =>
+                  setPreviewBackground(
+                    `bg-gradient-to-br from-${color}-400 to-${color}-600`
+                  )
+                }
                 className={`w-9 h-9 rounded-full bg-gradient-to-br from-${color}-400 to-${color}-600 m-2 outline-slate-500`}
               />
             ))}
@@ -184,10 +195,14 @@ export default function CreateQuote() {
         </div>
       </div>
       <div className="mt-4 flex justify-center items-center">
-        {["blue", "green", "yellow", "purple"].map(color => (
+        {['blue', 'green', 'yellow', 'purple'].map((color) => (
           <button
             key={color}
-            onClick={() => setBackgroundGradient(`bg-gradient-to-br from-${color}-400 to-${color}-600`)}
+            onClick={() =>
+              setBackgroundGradient(
+                `bg-gradient-to-br from-${color}-400 to-${color}-600`
+              )
+            }
             className={`w-11 h-11 rounded-full bg-gradient-to-br from-${color}-400 to-${color}-600 m-2 outline-slate-500`}
           />
         ))}

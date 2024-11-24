@@ -14,7 +14,8 @@ const Footer = () => {
     <footer className="bg-gradient-to-r from-blue-800 to-blue-600 py-4 text-gray-100 text-[18px] font-bold font-heading">
       <div className="flex items-center justify-center px-4">
         <h1 className="text-center">
-          &copy;{currentYear} | ThankGod Andrew | Senior Project | Updated: {updatedDate}
+          &copy;{currentYear} | ThankGod Andrew | Senior Project | Updated:{' '}
+          {updatedDate}
         </h1>
       </div>
     </footer>

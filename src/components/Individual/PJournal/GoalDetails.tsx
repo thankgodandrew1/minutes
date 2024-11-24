@@ -25,7 +25,7 @@ const GoalDetails = ({
   const [goal, setGoal] = useState<Goal | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [expandedDescription, setExpandedDescription] = useState<string | null>(
-    null,
+    null
   );
 
   const fetchGoal = useCallback(async () => {
@@ -38,7 +38,7 @@ const GoalDetails = ({
             headers: {
               'Content-Type': 'application/json',
             },
-          },
+          }
         );
 
         if (res.ok) {

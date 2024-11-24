@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { useUser } from "@auth0/nextjs-auth0/client";
-import axios from "axios";
+import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { useUser } from '@auth0/nextjs-auth0/client';
+import axios from 'axios';
 
 interface Quote {
   _id: string;
@@ -25,15 +25,15 @@ const EditQuote: React.FC<EditQuoteProps> = ({
   onCancel,
   onSuccess,
 }) => {
-  const [quoteText, setQuoteText] = useState<string>("");
-  const [authorName, setAuthorName] = useState<string>("");
-  const [tags, setTags] = useState<string>("");
-  const [preview, setPreview] = useState<string>("");
+  const [quoteText, setQuoteText] = useState<string>('');
+  const [authorName, setAuthorName] = useState<string>('');
+  const [tags, setTags] = useState<string>('');
+  const [preview, setPreview] = useState<string>('');
   const [backgroundGradient, setBackgroundGradient] = useState<string>(
-    "bg-gradient-to-br from-blue-400 to-blue-600"
+    'bg-gradient-to-br from-blue-400 to-blue-600'
   );
   const [previewBackground, setPreviewBackground] = useState<string>(
-    "bg-gradient-to-br from-blue-400 to-blue-600"
+    'bg-gradient-to-br from-blue-400 to-blue-600'
   );
   const { user } = useUser();
   const [editingQuote, setEditingQuote] = useState(false);
@@ -51,7 +51,7 @@ const EditQuote: React.FC<EditQuoteProps> = ({
               headers: {
                 'Content-Type': 'application/json',
               },
-            },
+            }
           );
           if (!response.ok) {
             throw new Error(`Failed to fetch quote: ${response.statusText}`);
@@ -75,11 +75,11 @@ const EditQuote: React.FC<EditQuoteProps> = ({
     fetchData();
   }, [user, quoteId]);
 
-  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<string>>) => (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    setter(event.target.value);
-  };
+  const handleInputChange =
+    (setter: React.Dispatch<React.SetStateAction<string>>) =>
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setter(event.target.value);
+    };
 
   const handlePublish = async () => {
     if (!user || !user.sub) {
@@ -99,8 +99,8 @@ const EditQuote: React.FC<EditQuoteProps> = ({
         userSub: user.sub,
         quoteText,
         authorName,
-        tags: tags.split(',').map(tag => tag.trim()),
-        backgroundColor: previewBackground
+        tags: tags.split(',').map((tag) => tag.trim()),
+        backgroundColor: previewBackground,
       });
 
       if (res.status === 200) {
@@ -109,8 +109,8 @@ const EditQuote: React.FC<EditQuoteProps> = ({
           userId: user.sub,
           quoteText,
           authorName,
-          tags: tags.split(',').map(tag => tag.trim()),
-          backgroundColor: previewBackground
+          tags: tags.split(',').map((tag) => tag.trim()),
+          backgroundColor: previewBackground,
         });
         setEditingQuote(false);
         setSuccessMessage('Quote edited successfully!');
@@ -135,7 +135,9 @@ const EditQuote: React.FC<EditQuoteProps> = ({
   };
 
   return (
-    <div className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-body flex-col justify-center items-center`}>
+    <div
+      className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-body flex-col justify-center items-center`}
+    >
       <div className="container mx-auto p-6 bg-white rounded-lg shadow-lg">
         <motion.h1
           initial={{ opacity: 0, y: -50 }}
@@ -152,7 +154,9 @@ const EditQuote: React.FC<EditQuoteProps> = ({
         )}
         <div className="block md:grid md:grid-cols-2 md:gap-6">
           <div>
-            <label className="block mb-2 text-base font-semibold">Quote Text</label>
+            <label className="block mb-2 text-base font-semibold">
+              Quote Text
+            </label>
             <textarea
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
               rows={5}
@@ -162,7 +166,9 @@ const EditQuote: React.FC<EditQuoteProps> = ({
             />
           </div>
           <div>
-            <label className="block mb-2 text-base font-semibold">Author Name</label>
+            <label className="block mb-2 text-base font-semibold">
+              Author Name
+            </label>
             <input
               type="text"
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
@@ -172,7 +178,9 @@ const EditQuote: React.FC<EditQuoteProps> = ({
             />
           </div>
           <div>
-            <label className="block mb-2 text-base font-semibold">Tags (comma-seperated)</label>
+            <label className="block mb-2 text-base font-semibold">
+              Tags (comma-seperated)
+            </label>
             <input
               type="text"
               className="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
@@ -201,10 +209,14 @@ const EditQuote: React.FC<EditQuoteProps> = ({
             </motion.div>
           </div>
           <div className="flex justify-start">
-            {["blue", "green", "yellow", "purple"].map(color => (
+            {['blue', 'green', 'yellow', 'purple'].map((color) => (
               <button
                 key={color}
-                onClick={() => setPreviewBackground(`bg-gradient-to-br from-${color}-400 to-${color}-600`)}
+                onClick={() =>
+                  setPreviewBackground(
+                    `bg-gradient-to-br from-${color}-400 to-${color}-600`
+                  )
+                }
                 className={`w-9 h-9 rounded-full bg-gradient-to-br from-${color}-400 to-${color}-600 m-2 outline-slate-500`}
               />
             ))}
@@ -236,10 +248,14 @@ const EditQuote: React.FC<EditQuoteProps> = ({
         </div>
       </div>
       <div className="mt-4 flex justify-center items-center">
-        {["blue", "green", "yellow", "purple"].map(color => (
+        {['blue', 'green', 'yellow', 'purple'].map((color) => (
           <button
             key={color}
-            onClick={() => setBackgroundGradient(`bg-gradient-to-br from-${color}-400 to-${color}-600`)}
+            onClick={() =>
+              setBackgroundGradient(
+                `bg-gradient-to-br from-${color}-400 to-${color}-600`
+              )
+            }
             className={`w-11 h-11 rounded-full bg-gradient-to-br from-${color}-400 to-${color}-600 m-2 outline-slate-500`}
           />
         ))}

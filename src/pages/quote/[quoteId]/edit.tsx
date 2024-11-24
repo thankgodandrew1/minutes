@@ -1,42 +1,48 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/router";
-import { useUser } from "@auth0/nextjs-auth0/client";
-import LoadingSpinner from "@/components/LoadingSpinner";
-import { motion } from "framer-motion";
-import Head from "next/head";
-import Layout from "@/components/Layout";
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/router';
+import { useUser } from '@auth0/nextjs-auth0/client';
+import LoadingSpinner from '@/components/LoadingSpinner';
+import { motion } from 'framer-motion';
+import Head from 'next/head';
+import Layout from '@/components/Layout';
 import { FaCheckCircle } from 'react-icons/fa';
 
 const EditQuotePage: React.FC = () => {
   const router = useRouter();
   const { quoteId } = router.query;
   const { user } = useUser();
-  const [quoteText, setQuoteText] = useState<string>("");
-  const [authorName, setAuthorName] = useState<string>("");
-  const [tags, setTags] = useState<string>("");
-  const [backgroundGradient, setBackgroundGradient] = useState<string>("bg-gradient-to-br from-blue-400 to-blue-600");
+  const [quoteText, setQuoteText] = useState<string>('');
+  const [authorName, setAuthorName] = useState<string>('');
+  const [tags, setTags] = useState<string>('');
+  const [backgroundGradient, setBackgroundGradient] = useState<string>(
+    'bg-gradient-to-br from-blue-400 to-blue-600'
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [creatingQuote, setCreatingQuote] = useState<boolean>(false);
   const [isModified, setIsModified] = useState<boolean>(false);
-  const [successMessage, setSuccessMessage] = useState<string>("");
+  const [successMessage, setSuccessMessage] = useState<string>('');
 
   useEffect(() => {
     const fetchQuote = async () => {
       if (!user || !quoteId) return;
 
       try {
-        const res = await fetch(`/api/quotes?quoteId=${quoteId}&userSub=${user.sub}`);
-        if (!res.ok) throw new Error("Failed to fetch quote");
+        const res = await fetch(
+          `/api/quotes?quoteId=${quoteId}&userSub=${user.sub}`
+        );
+        if (!res.ok) throw new Error('Failed to fetch quote');
 
         const { quote } = await res.json();
         setQuoteText(quote.quoteText);
         setAuthorName(quote.authorName);
-        setTags(quote.tags.join(", "));
+        setTags(quote.tags.join(', '));
         setBackgroundGradient(quote.backgroundColor);
         setLoading(false);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "An unexpected error occurred");
+        setError(
+          err instanceof Error ? err.message : 'An unexpected error occurred'
+        );
         setLoading(false);
       }
     };
@@ -44,12 +50,12 @@ const EditQuotePage: React.FC = () => {
     fetchQuote();
   }, [user, quoteId]);
 
-  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<string>>) => (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    setter(event.target.value);
-    setIsModified(true);
-  };
+  const handleInputChange =
+    (setter: React.Dispatch<React.SetStateAction<string>>) =>
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setter(event.target.value);
+      setIsModified(true);
+    };
 
   const validateQuote = () => {
     if (!quoteText || !authorName || !tags) {
@@ -81,36 +87,40 @@ const EditQuotePage: React.FC = () => {
           body: JSON.stringify({
             quoteText,
             authorName,
-            tags: tags.split(",").map(tag => tag.trim()),
+            tags: tags.split(',').map((tag) => tag.trim()),
             backgroundColor: backgroundGradient,
           }),
-        },
+        }
       );
 
       if (res.status === 200) {
-        setSuccessMessage("Quote edited successfully!");
+        setSuccessMessage('Quote edited successfully!');
         setTimeout(() => {
-          router.push("/my-quotes");
+          router.push('/my-quotes');
         }, 2000);
       } else {
         console.error('Failed to save quote');
       }
     } catch (err) {
-      setError(err instanceof Error ? `Failed to save quote: ${err.message}` : "An unexpected error occurred");
+      setError(
+        err instanceof Error
+          ? `Failed to save quote: ${err.message}`
+          : 'An unexpected error occurred'
+      );
     } finally {
       setCreatingQuote(false);
     }
   };
 
   const handleCancel = () => {
-    router.push("/my-quotes");
+    router.push('/my-quotes');
   };
 
   if (loading) return <LoadingSpinner isLoading={loading} />;
 
   return (
     // <div>
-      <Layout>
+    <Layout>
       <Head>
         <title>Edit Quote Page</title>
         <meta
@@ -118,7 +128,9 @@ const EditQuotePage: React.FC = () => {
           content="User Quote Edit Page | Minutes Website"
         />
       </Head>
-      <div className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-heading flex-col justify-center items-center`}>
+      <div
+        className={`${backgroundGradient} min-h-screen p-3 md:p-9 flex font-heading flex-col justify-center items-center`}
+      >
         <div className="container mx-auto p-6 bg-white rounded-lg shadow-lg">
           <motion.h1
             initial={{ opacity: 0, y: -50 }}
@@ -135,7 +147,9 @@ const EditQuotePage: React.FC = () => {
           )}
           <div className="block md:grid md:grid-cols-2 md:gap-6 font-heading">
             <div>
-              <label className="block mb-2 text-base font-semibold">Quote Text</label>
+              <label className="block mb-2 text-base font-semibold">
+                Quote Text
+              </label>
               <textarea
                 className="w-full p-4 border border-gray-300 font-body rounded-lg focus:outline-none focus:border-blue-500"
                 rows={5}
@@ -145,7 +159,9 @@ const EditQuotePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block mb-2 text-base font-semibold">Author Name</label>
+              <label className="block mb-2 text-base font-semibold">
+                Author Name
+              </label>
               <input
                 type="text"
                 className="w-full p-4 border border-gray-300 rounded-lg font-body focus:outline-none focus:border-blue-500"
@@ -212,7 +228,7 @@ const EditQuotePage: React.FC = () => {
           )}
         </div>
       </div>
-    {/* </div> */}
+      {/* </div> */}
     </Layout>
   );
 };

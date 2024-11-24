@@ -64,7 +64,7 @@ const ExploreQuotes: React.FC = () => {
 
         if (user) {
           const favoriteRes = await fetch(
-            `/api/favorites?userSub=${user.sub}&quoteId=${fetchedQuote._id}`,
+            `/api/favorites?userSub=${user.sub}&quoteId=${fetchedQuote._id}`
           );
           if (favoriteRes.ok) {
             const favoriteData = await favoriteRes.json();
@@ -72,7 +72,7 @@ const ExploreQuotes: React.FC = () => {
           }
 
           const likeRes = await fetch(
-            `/api/likes?userSub=${user.sub}&quoteId=${fetchedQuote._id}`,
+            `/api/likes?userSub=${user.sub}&quoteId=${fetchedQuote._id}`
           );
           if (likeRes.ok) {
             const likeData = await likeRes.json();
@@ -106,7 +106,7 @@ const ExploreQuotes: React.FC = () => {
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-          },
+          }
         );
         if (res.ok) {
           const data = await res.json();
@@ -126,13 +126,13 @@ const ExploreQuotes: React.FC = () => {
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-          },
+          }
         );
         if (res.ok) {
           const data = await res.json();
           setHasLiked(data.action === 'added');
           setLikes(
-            (prevLikes) => prevLikes + (data.action === 'added' ? 1 : -1),
+            (prevLikes) => prevLikes + (data.action === 'added' ? 1 : -1)
           );
         }
       } catch (error) {
@@ -142,7 +142,9 @@ const ExploreQuotes: React.FC = () => {
   };
 
   // Filter tags based on search term
-  const filteredTags = tags.filter(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredTags = tags.filter((tag) =>
+    tag.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-blue-100 rounded-3xl relative">
@@ -151,7 +153,10 @@ const ExploreQuotes: React.FC = () => {
 
       {/* Tag selection with search */}
       <div className="mb-4 w-80 font-body">
-        <label htmlFor="tag-select" className="block text-left font-heading text-xl mb-1 font-semibold">
+        <label
+          htmlFor="tag-select"
+          className="block text-left font-heading text-xl mb-1 font-semibold"
+        >
           Filter by Tag:
         </label>
         <input

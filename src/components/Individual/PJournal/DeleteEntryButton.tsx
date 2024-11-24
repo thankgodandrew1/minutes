@@ -31,7 +31,7 @@ export const DeleteEntryButton: React.FC<DeleteEntryProps> = ({
           headers: {
             'Content-Type': 'application/json',
           },
-        },
+        }
       );
 
       if (res.status === 200) {

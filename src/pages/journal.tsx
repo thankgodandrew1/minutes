@@ -9,11 +9,26 @@ import dynamic from 'next/dynamic';
 import LoadingSpinner from '@/components/LoadingSpinner';
 
 // dynamic import of components that use 'document' to avoid server side rendering (ssr)
-const EntryCreation = dynamic(() => import('@/components/Individual/PJournal/EntryCreation'), { ssr: false });
-const EntryList = dynamic(() => import('@/components/Individual/PJournal/EntryList'), { ssr: false });
-const SetGoals = dynamic(() => import('@/components/Individual/PJournal/SetGoals'), { ssr: false });
-const GoalsList = dynamic(() => import('@/components/Individual/PJournal/GoalsList'), { ssr: false });
-const GoalProgressTracker = dynamic(() => import('@/components/Individual/PJournal/GoalProgressTracker'), { ssr: false });
+const EntryCreation = dynamic(
+  () => import('@/components/Individual/PJournal/EntryCreation'),
+  { ssr: false }
+);
+const EntryList = dynamic(
+  () => import('@/components/Individual/PJournal/EntryList'),
+  { ssr: false }
+);
+const SetGoals = dynamic(
+  () => import('@/components/Individual/PJournal/SetGoals'),
+  { ssr: false }
+);
+const GoalsList = dynamic(
+  () => import('@/components/Individual/PJournal/GoalsList'),
+  { ssr: false }
+);
+const GoalProgressTracker = dynamic(
+  () => import('@/components/Individual/PJournal/GoalProgressTracker'),
+  { ssr: false }
+);
 
 export const siteTitle = 'Personal Journal | Minutes';
 
@@ -44,7 +59,11 @@ export default function Journal() {
   };
 
   if (isLoading) {
-    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+    return (
+      <div>
+        <LoadingSpinner isLoading={isLoading} />
+      </div>
+    );
   }
 
   if (!user) {

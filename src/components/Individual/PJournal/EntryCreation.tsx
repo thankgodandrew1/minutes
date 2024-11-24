@@ -275,7 +275,7 @@ export default function EntryCreation() {
         )}
         <input
           type="date"
-          name='date'
+          name="date"
           value={newEntryDate}
           onChange={(e) => setNewEntryDate(e.target.value)}
           className="w-full md:w-[12%] border rounded-md p-2 mb-4 focus:outline-none focus:border-blue-500"
@@ -286,12 +286,12 @@ export default function EntryCreation() {
             tags={newEntryTags.map((tag) => ({
               id: tag.id,
               text: tag.text,
-              className: 'my-tag-class', 
+              className: 'my-tag-class',
             }))}
             suggestions={journalSuggestionsTags.map((suggestion) => ({
               id: suggestion.id,
               text: suggestion.text,
-              className: 'my-suggestion-class', 
+              className: 'my-suggestion-class',
             }))}
             handleDelete={(index) => {
               const tagsCopy = [...newEntryTags];
@@ -315,25 +315,25 @@ export default function EntryCreation() {
             placeholder="Press enter to add a tag"
             classNames={{
               tags: 'my-tags',
-              tagInput: 'my-tag-input', 
-              tagInputField: 'my-tag-input-field', 
-              selected: 'my-selected-tag', 
+              tagInput: 'my-tag-input',
+              tagInputField: 'my-tag-input-field',
+              selected: 'my-selected-tag',
               tag: 'my-tag',
               remove: 'my-tag-remove',
               suggestions: 'my-tag-suggestions',
-              activeSuggestion: 'my-active-suggestion', 
-              editTagInput: 'my-edit-tag-input', 
-              editTagInputField: 'my-edit-tag-input-field', 
-              clearAll: 'my-clear-all-tags', 
+              activeSuggestion: 'my-active-suggestion',
+              editTagInput: 'my-edit-tag-input',
+              editTagInputField: 'my-edit-tag-input-field',
+              clearAll: 'my-clear-all-tags',
             }}
           />
         </div>
 
-        <button 
+        <button
           onClick={createEntry}
           disabled={creatingEntry}
           className="w-full md:text-left md:w-fit bg-blue-700 text-white rounded-md px-4 py-2 mt-4 hover:bg-blue-800 transition duration-300 flex items-center justify-center space-x-2"
-          >
+        >
           {creatingEntry ? (
             <>
               <FaCheckCircle />
@@ -345,7 +345,7 @@ export default function EntryCreation() {
               <span>Create Entry</span>
             </>
           )}
-          </button>
+        </button>
 
         {successMessage && (
           <div

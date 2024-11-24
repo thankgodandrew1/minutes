@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaFacebook, FaCopy, FaVolumeUp } from 'react-icons/fa';
-import { FaXTwitter } from 'react-icons/fa6'
+import { FaXTwitter } from 'react-icons/fa6';
 
 interface DQuote {
   quoteContent: string;
@@ -26,7 +26,7 @@ export default function ExploreButtons({ quoteContent, authorName }: DQuote) {
   const speakQuote = () => {
     if (isClient) {
       const speech = new SpeechSynthesisUtterance(
-        `${quoteContent} by ${authorName}`,
+        `${quoteContent} by ${authorName}`
       );
       window.speechSynthesis.speak(speech);
     }

@@ -34,7 +34,7 @@ const Pagination: React.FC<PaginationProps> = ({
   if (currentPage > Math.floor(maxButtonsToShow / 2)) {
     startButton = Math.min(
       currentPage - Math.floor(maxButtonsToShow / 2),
-      totalPages - maxButtonsToShow + 1,
+      totalPages - maxButtonsToShow + 1
     );
   }
 
@@ -50,7 +50,7 @@ const Pagination: React.FC<PaginationProps> = ({
         className={`${currentPage === i ? 'bg-blue-500 text-white' : 'bg-gray-200'} px-3 py-1 rounded-md mr-2 outline-slate-400`}
       >
         {i}
-      </button>,
+      </button>
     );
   }
 

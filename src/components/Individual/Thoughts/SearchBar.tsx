@@ -1,4 +1,4 @@
-import React from "react";
+import React from 'react';
 
 interface SearchBarProps {
   searchQuery: string;
@@ -7,7 +7,12 @@ interface SearchBarProps {
   handleSearchByChange: (value: string) => void;
 }
 
-const SearchBar: React.FC<SearchBarProps> = ({ searchQuery, handleSearchChange, searchBy, handleSearchByChange }) => (
+const SearchBar: React.FC<SearchBarProps> = ({
+  searchQuery,
+  handleSearchChange,
+  searchBy,
+  handleSearchByChange,
+}) => (
   <div className="mb-4">
     <input
       type="text"
@@ -18,20 +23,20 @@ const SearchBar: React.FC<SearchBarProps> = ({ searchQuery, handleSearchChange, 
     />
     <div className="flex flex-wrap gap-2 mt-2">
       <button
-        className={`p-2 border rounded-lg ${searchBy === "quoteText" ? "bg-blue-500 text-white" : "bg-gray-200 text-gray-800"}`}
-        onClick={() => handleSearchByChange("quoteText")}
+        className={`p-2 border rounded-lg ${searchBy === 'quoteText' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}
+        onClick={() => handleSearchByChange('quoteText')}
       >
         Search by Quote Text
       </button>
       <button
-        className={`p-2 border rounded-lg ${searchBy === "authorName" ? "bg-blue-500 text-white" : "bg-gray-200 text-gray-800"}`}
-        onClick={() => handleSearchByChange("authorName")}
+        className={`p-2 border rounded-lg ${searchBy === 'authorName' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}
+        onClick={() => handleSearchByChange('authorName')}
       >
         Search by Author Name
       </button>
       <button
-        className={`p-2 border rounded-lg ${searchBy === "tags" ? "bg-blue-500 text-white" : "bg-gray-200 text-gray-800"}`}
-        onClick={() => handleSearchByChange("tags")}
+        className={`p-2 border rounded-lg ${searchBy === 'tags' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}
+        onClick={() => handleSearchByChange('tags')}
       >
         Search by Tags
       </button>

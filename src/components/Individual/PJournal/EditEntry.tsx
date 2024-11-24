@@ -57,7 +57,7 @@ export const EditEntry: React.FC<EditEntryProps> = ({
               headers: {
                 'Content-Type': 'application/json',
               },
-            },
+            }
           );
           if (!response.ok) {
             throw new Error(`Failed to fetch entry: ${response.statusText}`);
@@ -127,7 +127,7 @@ export const EditEntry: React.FC<EditEntryProps> = ({
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ id: entryId, ...updatedEntry }),
-        },
+        }
       );
       if (res.status === 200) {
         onEdit(updatedEntry);
@@ -242,16 +242,16 @@ export const EditEntry: React.FC<EditEntryProps> = ({
             placeholder="Press enter to add a tag"
             classNames={{
               tags: 'my-tags',
-              tagInput: 'my-tag-input', 
-              tagInputField: 'my-tag-input-field', 
-              selected: 'my-selected-tag', 
+              tagInput: 'my-tag-input',
+              tagInputField: 'my-tag-input-field',
+              selected: 'my-selected-tag',
               tag: 'my-tag',
               remove: 'my-tag-remove',
               suggestions: 'my-tag-suggestions',
-              activeSuggestion: 'my-active-suggestion', 
-              editTagInput: 'my-edit-tag-input', 
-              editTagInputField: 'my-edit-tag-input-field', 
-              clearAll: 'my-clear-all-tags', 
+              activeSuggestion: 'my-active-suggestion',
+              editTagInput: 'my-edit-tag-input',
+              editTagInputField: 'my-edit-tag-input-field',
+              clearAll: 'my-clear-all-tags',
             }}
           />
         </div>

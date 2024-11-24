@@ -56,7 +56,7 @@ const parseHTMLContent = (htmlContent: string): string => {
       'pl-4',
       'italic',
       'text-gray-400',
-      'my-2',
+      'my-2'
     );
   });
 
@@ -111,7 +111,7 @@ const EntryDetails = ({
             headers: {
               'Content-Type': 'application/json',
             },
-          },
+          }
         );
 
         if (res.ok) {
@@ -141,7 +141,9 @@ const EntryDetails = ({
     <div className="flex justify-center items-center py-3 min-h-screen lg:bg-gradient-to-br from-milk to-blue-200 font-body rounded-[.7rem]">
       <div className="w-full max-w-6xl my-3 bg-white rounded-lg shadow-lg">
         <div className="max-w-3xl mx-auto py-8 px-4">
-          <h1 className="text-3xl font-bold mb-4 font-heading">{entry.title}</h1>
+          <h1 className="text-3xl font-bold mb-4 font-heading">
+            {entry.title}
+          </h1>
           <p className="text-gray-600 mb-4">Date: {entry.date}</p>
           <p className="text-gray-700 mb-6">{entry.description}</p>
           <div

@@ -10,11 +10,15 @@ export const siteTitle = 'Thoughts | Minutes';
 
 export default function QuotesDashboard() {
   const { user, isLoading } = useUser();
-  
+
   const router = useRouter();
 
   if (isLoading) {
-    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+    return (
+      <div>
+        <LoadingSpinner isLoading={isLoading} />
+      </div>
+    );
   }
 
   if (!user) {
@@ -30,8 +34,8 @@ export default function QuotesDashboard() {
           content="Inspirational Thoughts User Dashboard for Minutes Website | Brigham Young University - Idaho"
         ></meta>
       </Head>
-      <div className=''>
-      <Dashboard />
+      <div className="">
+        <Dashboard />
       </div>
     </Layout>
   );

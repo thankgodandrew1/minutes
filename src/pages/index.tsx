@@ -10,11 +10,15 @@ export const siteTitle = 'Create Account | Minutes';
 
 export default function MinutesFrontPage() {
   const { user, isLoading } = useUser();
-  
+
   const router = useRouter();
 
   if (isLoading) {
-    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+    return (
+      <div>
+        <LoadingSpinner isLoading={isLoading} />
+      </div>
+    );
   }
 
   if (!user) {
@@ -30,8 +34,8 @@ export default function MinutesFrontPage() {
           content="Capture moment that matter to you Minutes Website | Brigham Young University - Idaho"
         ></meta>
       </Head>
-      <div className=''>
-      <FrontPage />
+      <div className="">
+        <FrontPage />
       </div>
     </AccountLayout>
   );

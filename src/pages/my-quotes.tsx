@@ -12,12 +12,16 @@ export default function MyQuotesPage() {
   const router = useRouter();
 
   if (isLoading) {
-    return <div><LoadingSpinner isLoading={isLoading} /></div>;
+    return (
+      <div>
+        <LoadingSpinner isLoading={isLoading} />
+      </div>
+    );
   }
 
   if (!user) {
     router.push('login');
-    return null; 
+    return null;
   }
 
   return (

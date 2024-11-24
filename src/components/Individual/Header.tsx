@@ -45,7 +45,8 @@ export default function Header() {
               href="/quotes-dashboard"
             >
               Thoughts
-            </Link><Link
+            </Link>
+            <Link
               className="mr-[20px] bg-blacky p-2 rounded-[8px] transition-colors duration-300 hover:bg-blackyHover"
               title="Capture Minutes"
               href="/minutes"

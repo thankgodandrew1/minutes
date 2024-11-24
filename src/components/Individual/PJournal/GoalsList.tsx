@@ -31,7 +31,7 @@ export default function GoalsList() {
   const [searchTriggered, setSearchTriggered] = useState<boolean>(false);
   const [displayFormat, setDisplayFormat] = useState<'card' | 'table'>('card');
   const [expandedDescription, setExpandedDescription] = useState<string | null>(
-    null,
+    null
   );
 
   useEffect(() => {
@@ -71,7 +71,7 @@ export default function GoalsList() {
   };
   const paginatedGoals = goals.slice(
     (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+    currentPage * itemsPerPage
   );
   const handleSearch = () => {
     const disallowedCharacters = /[!@#$%^&*()_+={}\[\]:;"'<>,.?/~\\|]/;
@@ -101,7 +101,7 @@ export default function GoalsList() {
         .includes(searchTermLower);
 
       const matchesTasks = goal.tasks.some((task) =>
-        task.toLowerCase().includes(searchTermLower),
+        task.toLowerCase().includes(searchTermLower)
       );
 
       return (
@@ -229,7 +229,7 @@ export default function GoalsList() {
               </td>
               <td className="px-6 py-4 whitespace-nowrap">{goal.priority}</td>
               <td className="px-6 py-4 whitespace-nowrap">
-              {moment(goal.deadline).format('MMMM D, YYYY')}
+                {moment(goal.deadline).format('MMMM D, YYYY')}
               </td>
             </tr>
           ))}
