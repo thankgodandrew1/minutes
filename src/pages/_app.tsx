@@ -7,7 +7,6 @@ import { AccountStatusProvider } from '@/context/AccountStatusContext';
 export default function App({ Component, pageProps }: AppProps) {
   const router = useRouter();
 
-  // Define public pages where AccountStatusProvider is not required
   const isPublicPage = ['/login'].includes(router.pathname);
 
   return (
