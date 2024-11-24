@@ -5,10 +5,11 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 const siteTitle = 'Explore Quotes | Minutes';
 
-const ExploreQuotesPage = () => {
+export function ExploreQuotesPage() {
   const { user, isLoading } = useUser();
   const router = useRouter();
 
@@ -39,6 +40,6 @@ const ExploreQuotesPage = () => {
       </div>
     </Layout>
   );
-};
+}
 
-export default ExploreQuotesPage;
+export default withAccountCheck(ExploreQuotesPage);

@@ -8,7 +8,7 @@ export interface IQuote extends Document {
   backgroundColor: string;
   createdAt: Date;
   updatedAt: Date;
-  likes: string[]; 
+  likes: string[];
 }
 
 const quoteSchema: Schema<IQuote> = new Schema(
@@ -20,7 +20,7 @@ const quoteSchema: Schema<IQuote> = new Schema(
     backgroundColor: { type: String, required: true },
     createdAt: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: Date.now },
-    likes: { type: [String], default: [] }
+    likes: { type: [String], default: [] },
   },
   { timestamps: true }
 );

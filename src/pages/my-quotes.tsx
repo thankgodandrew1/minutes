@@ -4,10 +4,11 @@ import Head from 'next/head';
 import MyQuotes from '@/components/Individual/Thoughts/MyQuotes';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 export const siteTitle = 'My Quotes | Minutes';
 
-export default function MyQuotesPage() {
+export function MyQuotesPage() {
   const { user, isLoading } = useUser();
   const router = useRouter();
 
@@ -39,3 +40,5 @@ export default function MyQuotesPage() {
     </Layout>
   );
 }
+
+export default withAccountCheck(MyQuotesPage);

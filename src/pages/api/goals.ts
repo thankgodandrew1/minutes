@@ -4,7 +4,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse,
+  res: NextApiResponse
 ) {
   try {
     await connectToDatabase();
@@ -70,7 +70,7 @@ export default async function handler(
           tasks,
           priority,
           category,
-          createdAt: Date.now()
+          createdAt: Date.now(),
         });
         const savedGoal = await newGoal.save();
         res.status(201).json({ success: true, entry: savedGoal });
@@ -110,13 +110,13 @@ export default async function handler(
         status,
         tasks,
         priority,
-        category
+        category,
       };
 
       const updatedGoal = await Goal.findOneAndUpdate(
         { _id: id, userId: userSub },
         { $set: updatedGoalData, updatedAt: Date.now() },
-        { new: true },
+        { new: true }
       );
 
       if (!updatedGoal) {

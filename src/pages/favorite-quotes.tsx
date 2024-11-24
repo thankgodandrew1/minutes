@@ -5,10 +5,11 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 const siteTitle = 'Favorite Quotes | Minutes';
 
-const FavoriteQuotesPage = () => {
+export function FavoriteQuotesPage() {
   const { user, isLoading } = useUser();
   const router = useRouter();
 
@@ -39,6 +40,6 @@ const FavoriteQuotesPage = () => {
       </div>
     </Layout>
   );
-};
+}
 
-export default FavoriteQuotesPage;
+export default withAccountCheck(FavoriteQuotesPage);

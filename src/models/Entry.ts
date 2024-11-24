@@ -20,9 +20,9 @@ const EntrySchema: Schema<IEntry> = new Schema(
     date: { type: String, required: true },
     tags: [{ type: String, required: true }],
     updatedAt: { type: Date, default: Date.now },
-    createdAt: { type: Date, default: Date.now }
+    createdAt: { type: Date, default: Date.now },
   },
-  { timestamps: true },
+  { timestamps: true }
 );
 
 const Entry: Model<IEntry> =

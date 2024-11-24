@@ -1,55 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { FaUser, FaBuilding, FaUsers } from 'react-icons/fa';
-import axios from 'axios';
+import { useAccountStatus } from '@/context/AccountStatusContext';
 
 const FrontPage: React.FC = () => {
-  const [accountStatus, setAccountStatus] = useState({
-    individual: false,
-    organization: false,
-    family: false,
-  });
+  const {
+    hasIndividualAccount,
+    hasOrganizationAccount,
+    hasFamilyAccount,
+    refreshAccountStatus,
+  } = useAccountStatus();
 
   useEffect(() => {
-    const fetchAccountStatus = async () => {
-      try {
-        const response = await axios.get('/api/account-status');
-        setAccountStatus(response.data);
-      } catch (error) {
-        console.error('Error fetching account status:', error);
-      }
-    };
-
-    fetchAccountStatus();
+    // Ensure the account status is up-to-date when the component loads
+    refreshAccountStatus();
   }, []);
 
   const cards = [
     {
       title: 'Individual',
-      description: accountStatus.individual
+      description: hasIndividualAccount
         ? 'Manage your individual account and share your personal moments.'
         : 'Create an account as an individual to capture and share your personal moments.',
-      link: accountStatus.individual ? '/individual' : '/individual-account',
+      link: hasIndividualAccount ? '/individual' : '/individual-account',
       color: 'bg-black',
       icon: <FaUser size={50} />,
     },
     {
       title: 'Organization',
-      description: accountStatus.organization
+      description: hasOrganizationAccount
         ? 'Manage your organization account and share moments that matter.'
         : 'Create an account for your organization to manage and share moments that matter.',
-      link: accountStatus.organization
-        ? '/organization'
-        : '/organization-account',
+      link: hasOrganizationAccount ? '/organization' : '/organization-account',
       color: 'bg-blue-500',
       icon: <FaBuilding size={50} />,
     },
     {
       title: 'Family',
-      description: accountStatus.family
+      description: hasFamilyAccount
         ? 'Manage your family account and cherish moments with your loved ones.'
         : 'Create a family account to capture and cherish moments with your loved ones.',
-      link: accountStatus.family ? '/family' : '/family-account',
+      link: hasFamilyAccount ? '/family' : '/family-account',
       color: 'bg-yellow-500',
       icon: <FaUsers size={50} />,
     },

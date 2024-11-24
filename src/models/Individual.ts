@@ -20,12 +20,13 @@ const IndividualSchema: Schema<IIndividual> = new Schema(
     dateOfBirth: { type: Date, required: true },
     homeAddress: { type: String, required: true },
     createdAt: { type: Date, default: Date.now },
-    updatedAt: { type: Date, default: Date.now }
+    updatedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }
 );
 
 const Individual: Model<IIndividual> =
-  models.Individual || mongoose.model<IIndividual>('Individual', IndividualSchema);
+  models.Individual ||
+  mongoose.model<IIndividual>('Individual', IndividualSchema);
 
 export default Individual;

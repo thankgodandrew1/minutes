@@ -10,10 +10,10 @@ export const siteTitle = 'Login | Minutes';
 const LoginPage: React.FC = () => {
   const { user } = useUser();
 
-  // Use the environment variables to construct the sign-up URL
-  const auth0IssuerBaseUrl = process.env.AUTH0_ISSUER_BASE_URL;
-  const auth0ClientId = process.env.AUTH0_CLIENT_ID;
-  const auth0CallbackUrl = process.env.AUTH0_BASE_URL + '/api/auth/callback';
+  const auth0IssuerBaseUrl = process.env.NEXT_PUBLIC_AUTH0_ISSUER_BASE_URL;
+  const auth0ClientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID;
+  const auth0CallbackUrl =
+    process.env.NEXT_PUBLIC_AUTH0_BASE_URL + '/api/auth/callback';
 
   const signupLink = `${auth0IssuerBaseUrl}/authorize?response_type=code&client_id=${auth0ClientId}&redirect_uri=${auth0CallbackUrl}&scope=openid%20profile%20email&screen_hint=signup`;
 

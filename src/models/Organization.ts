@@ -29,12 +29,13 @@ const OrganizationSchema: Schema<IOrganization> = new Schema(
     contactPersonEmail: { type: String, required: true },
     contactPersonPhoneNumber: { type: String, required: true },
     createdAt: { type: Date, default: Date.now },
-    updatedAt: { type: Date, default: Date.now }
+    updatedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }
 );
 
 const Organization: Model<IOrganization> =
-  models.Organization || mongoose.model<IOrganization>('Organization', OrganizationSchema);
+  models.Organization ||
+  mongoose.model<IOrganization>('Organization', OrganizationSchema);
 
 export default Organization;

@@ -20,7 +20,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse,
+  res: NextApiResponse
 ) {
   try {
     await connectToDatabase();
@@ -109,7 +109,7 @@ export default async function handler(
       const updatedEntry = await Entry.findOneAndUpdate(
         { _id: id, userId: userSub },
         { $set: updatedEntryData, updatedAt: Date.now },
-        { new: true },
+        { new: true }
       );
 
       if (!updatedEntry) {

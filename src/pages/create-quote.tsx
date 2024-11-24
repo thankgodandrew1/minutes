@@ -4,10 +4,11 @@ import Head from 'next/head';
 import CreateQuote from '@/components/Individual/Thoughts/CreateQuote';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 export const siteTitle = 'Create Quotes | Minutes';
 
-export default function CreateQuotes() {
+export function CreateQuotes() {
   const { user, isLoading } = useUser();
   const router = useRouter();
 
@@ -39,3 +40,5 @@ export default function CreateQuotes() {
     </Layout>
   );
 }
+
+export default withAccountCheck(CreateQuotes);

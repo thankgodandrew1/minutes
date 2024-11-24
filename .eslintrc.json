@@ -4,10 +4,7 @@
     "@next/next/no-html-link-for-pages": [
       "error",
       {
-        "pages": [
-          "/api/auth/logout",
-          "/api/auth/login"
-        ]
+        "pages": ["/api/auth/logout", "/api/auth/login"]
       }
     ]
   }

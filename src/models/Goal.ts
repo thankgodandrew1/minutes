@@ -24,13 +24,12 @@ const GoalSchema: Schema<IGoal> = new Schema(
     priority: { type: String, required: true },
     category: { type: String, required: true },
     createdAt: { type: Date, default: Date.now },
-    updatedAt: { type: Date, default: Date.now }
+    updatedAt: { type: Date, default: Date.now },
   },
   {
-    timestamps: true
+    timestamps: true,
   }
 );
-
 
 const Goal: Model<IGoal> =
   models.Goal || mongoose.model<IGoal>('Goal', GoalSchema);

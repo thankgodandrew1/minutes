@@ -4,7 +4,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse,
+  res: NextApiResponse
 ) {
   try {
     await connectToDatabase();
@@ -15,7 +15,7 @@ export default async function handler(
     const skip = (page - 1) * limit;
 
     if (req.method === 'GET') {
-      const { quoteId, random, tags, tag } = req.query; 
+      const { quoteId, random, tags, tag } = req.query;
 
       if (tags) {
         const tags = await Quote.distinct('tags');
@@ -55,7 +55,10 @@ export default async function handler(
         }
 
         // Capitalize each tag
-        const normalizedTags = tags.map((tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase());
+        const normalizedTags = tags.map(
+          (tag: string) =>
+            tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase()
+        );
 
         const newQuote = new Quote({
           userId: userSub,
@@ -81,7 +84,10 @@ export default async function handler(
       }
 
       // Capitalize each tag
-      const normalizedTags = tags.map((tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase());
+      const normalizedTags = tags.map(
+        (tag: string) =>
+          tag.charAt(0).toUpperCase() + tag.slice(1).toLowerCase()
+      );
 
       const updatedQuoteData = {
         quoteText,
@@ -93,7 +99,7 @@ export default async function handler(
       const updatedQuote = await Quote.findOneAndUpdate(
         { _id: quoteId, userId: userSub },
         { $set: updatedQuoteData, updatedAt: Date.now() },
-        { new: true },
+        { new: true }
       );
 
       if (!updatedQuote) {

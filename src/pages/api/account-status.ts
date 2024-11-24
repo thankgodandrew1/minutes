@@ -5,7 +5,10 @@ import Family from '@/models/Family';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
 
-export default withApiAuthRequired(async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withApiAuthRequired(async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
   try {
     await connectToDatabase();
 

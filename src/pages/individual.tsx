@@ -5,10 +5,11 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 export const siteTitle = 'Home | Minutes';
 
-export default function Home() {
+export function Home() {
   const { user, isLoading, error } = useUser();
   const router = useRouter();
 
@@ -46,3 +47,5 @@ export default function Home() {
     </Layout>
   );
 }
+
+export default withAccountCheck(Home);

@@ -3,7 +3,10 @@ import Family from '@/models/Family';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
 
-export default withApiAuthRequired(async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withApiAuthRequired(async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
   try {
     await connectToDatabase();
 
@@ -22,7 +25,15 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       }
       res.status(200).json({ family });
     } else if (req.method === 'POST') {
-      const { familyName, primaryContactName, primaryContactEmail, primaryContactPhoneNumber, homeAddress, numberOfFamilyMembers, familyMembers } = req.body;
+      const {
+        familyName,
+        primaryContactName,
+        primaryContactEmail,
+        primaryContactPhoneNumber,
+        homeAddress,
+        numberOfFamilyMembers,
+        familyMembers,
+      } = req.body;
 
       // Log incoming data
       console.log('Incoming data:', req.body);
@@ -30,7 +41,9 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       // Check if the user already has a family account
       const existingAccount = await Family.findOne({ userId });
       if (existingAccount) {
-        return res.status(400).json({ error: 'User already has a family account' });
+        return res
+          .status(400)
+          .json({ error: 'User already has a family account' });
       }
 
       const newFamily = new Family({
@@ -47,12 +60,28 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       const savedFamily = await newFamily.save();
       res.status(201).json({ success: true, family: savedFamily });
     } else if (req.method === 'PUT') {
-      const { familyName, primaryContactName, primaryContactEmail, primaryContactPhoneNumber, homeAddress, numberOfFamilyMembers, familyMembers } = req.body;
+      const {
+        familyName,
+        primaryContactName,
+        primaryContactEmail,
+        primaryContactPhoneNumber,
+        homeAddress,
+        numberOfFamilyMembers,
+        familyMembers,
+      } = req.body;
 
       // Update the user's family account information
       const updatedFamily = await Family.findOneAndUpdate(
         { userId },
-        { familyName, primaryContactName, primaryContactEmail, primaryContactPhoneNumber, homeAddress, numberOfFamilyMembers, familyMembers },
+        {
+          familyName,
+          primaryContactName,
+          primaryContactEmail,
+          primaryContactPhoneNumber,
+          homeAddress,
+          numberOfFamilyMembers,
+          familyMembers,
+        },
         { new: true }
       );
 

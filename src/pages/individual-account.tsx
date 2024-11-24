@@ -27,11 +27,14 @@ export default function IndividualAccountPage() {
           console.error('Error checking individual account status:', error);
           setLoadingStatus(false);
         }
+      } else if (!isLoading && !user) {
+        // If user is not logged in, redirect to the login page
+        router.push('login');
       }
     };
 
     checkIndividualAccount();
-  }, [user, router]);
+  }, [user, isLoading, router]);
 
   if (isLoading || loadingStatus) {
     return (
@@ -39,11 +42,6 @@ export default function IndividualAccountPage() {
         <LoadingSpinner isLoading={isLoading || loadingStatus} />
       </div>
     );
-  }
-
-  if (!user) {
-    router.push('login');
-    return null;
   }
 
   return (

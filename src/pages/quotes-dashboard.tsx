@@ -5,10 +5,11 @@ import Head from 'next/head';
 import Dashboard from '@/components/Individual/Thoughts/Dashboard';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 export const siteTitle = 'Thoughts | Minutes';
 
-export default function QuotesDashboard() {
+export function QuotesDashboard() {
   const { user, isLoading } = useUser();
 
   const router = useRouter();
@@ -40,3 +41,5 @@ export default function QuotesDashboard() {
     </Layout>
   );
 }
+
+export default withAccountCheck(QuotesDashboard);

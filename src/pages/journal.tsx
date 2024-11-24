@@ -7,6 +7,7 @@ import { useUser } from '@auth0/nextjs-auth0/client';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import withAccountCheck from '@/components/withAccountCheck';
 
 // dynamic import of components that use 'document' to avoid server side rendering (ssr)
 const EntryCreation = dynamic(
@@ -32,7 +33,7 @@ const GoalProgressTracker = dynamic(
 
 export const siteTitle = 'Personal Journal | Minutes';
 
-export default function Journal() {
+export function Journal() {
   const { user, isLoading } = useUser();
   const router = useRouter();
   const [currentComponent, setCurrentComponent] = useState('EntryCreation');
@@ -89,3 +90,5 @@ export default function Journal() {
     </Layout>
   );
 }
+
+export default withAccountCheck(Journal);

@@ -3,7 +3,10 @@ import Organization from '@/models/Organization';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
 
-export default withApiAuthRequired(async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withApiAuthRequired(async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
   try {
     await connectToDatabase();
 
@@ -18,11 +21,23 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       // Fetch the user's organization account information
       const organization = await Organization.findOne({ userId });
       if (!organization) {
-        return res.status(404).json({ error: 'Organization account not found' });
+        return res
+          .status(404)
+          .json({ error: 'Organization account not found' });
       }
       res.status(200).json({ organization });
     } else if (req.method === 'POST') {
-      const { organizationName, email, phoneNumber, address, industryType, websiteURL, contactPersonName, contactPersonEmail, contactPersonPhoneNumber } = req.body;
+      const {
+        organizationName,
+        email,
+        phoneNumber,
+        address,
+        industryType,
+        websiteURL,
+        contactPersonName,
+        contactPersonEmail,
+        contactPersonPhoneNumber,
+      } = req.body;
 
       // Log incoming data
       console.log('Incoming data:', req.body);
@@ -30,7 +45,9 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       // Check if the user already has an organization account
       const existingAccount = await Organization.findOne({ userId });
       if (existingAccount) {
-        return res.status(400).json({ error: 'User already has an organization account' });
+        return res
+          .status(400)
+          .json({ error: 'User already has an organization account' });
       }
 
       const newOrganization = new Organization({
@@ -49,27 +66,57 @@ export default withApiAuthRequired(async function handler(req: NextApiRequest, r
       const savedOrganization = await newOrganization.save();
       res.status(201).json({ success: true, organization: savedOrganization });
     } else if (req.method === 'PUT') {
-      const { organizationName, email, phoneNumber, address, industryType, websiteURL, contactPersonName, contactPersonEmail, contactPersonPhoneNumber } = req.body;
+      const {
+        organizationName,
+        email,
+        phoneNumber,
+        address,
+        industryType,
+        websiteURL,
+        contactPersonName,
+        contactPersonEmail,
+        contactPersonPhoneNumber,
+      } = req.body;
 
       // Update the user's organization account information
       const updatedOrganization = await Organization.findOneAndUpdate(
         { userId },
-        { organizationName, email, phoneNumber, address, industryType, websiteURL, contactPersonName, contactPersonEmail, contactPersonPhoneNumber },
+        {
+          organizationName,
+          email,
+          phoneNumber,
+          address,
+          industryType,
+          websiteURL,
+          contactPersonName,
+          contactPersonEmail,
+          contactPersonPhoneNumber,
+        },
         { new: true }
       );
 
       if (!updatedOrganization) {
-        return res.status(404).json({ error: 'Organization account not found' });
+        return res
+          .status(404)
+          .json({ error: 'Organization account not found' });
       }
-      res.status(200).json({ success: true, organization: updatedOrganization });
+      res
+        .status(200)
+        .json({ success: true, organization: updatedOrganization });
     } else if (req.method === 'DELETE') {
       // Delete the user's organization account
-      const deletedOrganization = await Organization.findOneAndDelete({ userId });
+      const deletedOrganization = await Organization.findOneAndDelete({
+        userId,
+      });
 
       if (!deletedOrganization) {
-        return res.status(404).json({ error: 'Organization account not found' });
+        return res
+          .status(404)
+          .json({ error: 'Organization account not found' });
       }
-      res.status(200).json({ success: true, organization: deletedOrganization });
+      res
+        .status(200)
+        .json({ success: true, organization: deletedOrganization });
     } else {
       res.status(405).json({ error: 'Method not allowed' });
     }

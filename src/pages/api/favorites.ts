@@ -3,7 +3,10 @@ import Favorite from '@/models/Favorite';
 import Quote from '@/models/Quote';
 import { NextApiRequest, NextApiResponse } from 'next';
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
   try {
     await connectToDatabase();
 
@@ -32,8 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         await newFavorite.save();
         return res.status(201).json({ success: true, action: 'added' });
       }
-
-    }  else if (req.method === 'DELETE') {
+    } else if (req.method === 'DELETE') {
       if (!userSub || !quoteId) {
         return res.status(400).json({ error: 'Missing userSub or quoteId' });
       }
@@ -46,7 +48,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       } else {
         // Fetch all favorite quotes for the user
         const favorites = await Favorite.find({ userSub });
-        const quoteIds = favorites.map(fav => fav.quoteId);
+        const quoteIds = favorites.map((fav) => fav.quoteId);
         const quotes = await Quote.find({ _id: { $in: quoteIds } });
         return res.status(200).json({ quotes });
       }
