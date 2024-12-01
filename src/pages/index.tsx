@@ -1,4 +1,3 @@
-// pages/index.tsx
 import AccountLayout from '@/components/AccountLayout';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Head from 'next/head';

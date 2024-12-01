@@ -1,4 +1,3 @@
-// src/models/Organization.ts
 import mongoose, { Document, Schema, Model, models } from 'mongoose';
 
 export interface IOrganization extends Document {
@@ -24,7 +23,7 @@ const OrganizationSchema: Schema<IOrganization> = new Schema(
     phoneNumber: { type: String, required: true },
     address: { type: String, required: true },
     industryType: { type: String, required: true },
-    websiteURL: { type: String, required: true },
+    websiteURL: { type: String, required: false },
     contactPersonName: { type: String, required: true },
     contactPersonEmail: { type: String, required: true },
     contactPersonPhoneNumber: { type: String, required: true },

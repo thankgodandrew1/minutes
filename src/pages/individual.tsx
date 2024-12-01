@@ -7,9 +7,9 @@ import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import withAccountCheck from '@/components/withAccountCheck';
 
-export const siteTitle = 'Home | Minutes';
+export const siteTitle = 'Individual Home | Minutes';
 
-export function Home() {
+export function IndividualHome() {
   const { user, isLoading, error } = useUser();
   const router = useRouter();
 
@@ -31,11 +31,11 @@ export function Home() {
         <title>{siteTitle}</title>
         <meta
           name="description"
-          content="Home Page for Minutes Website | Brigham Young University - Idaho"
+          content="Home Page for Organization Accounts | Minutes Website"
         ></meta>
         <meta name="viewport" content="..."></meta>
       </Head>
-      <h2>Welcome Home Developer!!</h2>
+      <h2>Welcome to Your Home Page!</h2>
       {/* {user ? (
         <>
           <p className='font-body'>{user.name}</p>
@@ -48,4 +48,4 @@ export function Home() {
   );
 }
 
-export default withAccountCheck(Home);
+export default withAccountCheck(IndividualHome);

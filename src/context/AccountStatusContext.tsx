@@ -66,7 +66,10 @@ export const AccountStatusProvider = ({
       localStorage.setItem(CACHE_TIMESTAMP_KEY, Date.now().toString());
     } catch (error) {
       console.error('Error fetching account status:', error);
-      setAccountStatus((prevState) => ({ ...prevState, loading: false }));
+      setAccountStatus((prevState) => ({
+        ...prevState,
+        loading: false,
+      }));
     }
   };
 
@@ -101,7 +104,10 @@ export const AccountStatusProvider = ({
 
   return (
     <AccountStatusContext.Provider
-      value={{ ...accountStatus, refreshAccountStatus: fetchAccountStatus }}
+      value={{
+        ...accountStatus,
+        refreshAccountStatus: fetchAccountStatus,
+      }}
     >
       {children}
     </AccountStatusContext.Provider>

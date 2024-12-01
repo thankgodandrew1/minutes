@@ -36,7 +36,10 @@ export default async function handler(
       }
 
       if (quoteId) {
-        const quote = await Quote.findOne({ _id: quoteId, userId: userSub });
+        const quote = await Quote.findOne({
+          _id: quoteId,
+          userId: userSub,
+        });
         if (!quote) {
           return res.status(404).json({ error: 'Quote not found' });
         }

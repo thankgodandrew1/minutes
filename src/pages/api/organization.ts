@@ -2,6 +2,12 @@ import { connectToDatabase } from '@/utils/db';
 import Organization from '@/models/Organization';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
+import fetch from 'node-fetch';
+
+type ReCAPTCHAResponse = {
+  success: boolean;
+  'error-codes'?: string[];
+};
 
 export default withApiAuthRequired(async function handler(
   req: NextApiRequest,
@@ -37,7 +43,37 @@ export default withApiAuthRequired(async function handler(
         contactPersonName,
         contactPersonEmail,
         contactPersonPhoneNumber,
+        captcha,
       } = req.body;
+
+      // Verify reCAPTCHA
+      const reCAPTCHASecretKey = process.env.RECAPTCHA_SECRET_KEY;
+      if (!reCAPTCHASecretKey) {
+        return res
+          .status(500)
+          .json({ error: 'reCAPTCHA secret key not configured.' });
+      }
+
+      const reCAPTCHAResponse = await fetch(
+        'https://www.google.com/recaptcha/api/siteverify',
+        {
+          method: 'POST',
+          body: new URLSearchParams({
+            secret: reCAPTCHASecretKey,
+            response: captcha,
+          }),
+        }
+      );
+
+      // Cast the response to `ReCAPTCHAResponse` type using `as`
+      const reCAPTCHAData =
+        (await reCAPTCHAResponse.json()) as ReCAPTCHAResponse;
+
+      if (!reCAPTCHAData.success) {
+        return res
+          .status(400)
+          .json({ error: 'reCAPTCHA verification failed.' });
+      }
 
       // Log incoming data
       console.log('Incoming data:', req.body);
@@ -45,9 +81,9 @@ export default withApiAuthRequired(async function handler(
       // Check if the user already has an organization account
       const existingAccount = await Organization.findOne({ userId });
       if (existingAccount) {
-        return res
-          .status(400)
-          .json({ error: 'User already has an organization account' });
+        return res.status(400).json({
+          error: 'User already has an organization account',
+        });
       }
 
       const newOrganization = new Organization({

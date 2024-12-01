@@ -110,7 +110,9 @@ export default withApiAuthRequired(async function handler(
       res.status(200).json({ success: true, individual: updatedIndividual });
     } else if (req.method === 'DELETE') {
       // Delete the user's individual account
-      const deletedIndividual = await Individual.findOneAndDelete({ userId });
+      const deletedIndividual = await Individual.findOneAndDelete({
+        userId,
+      });
 
       if (!deletedIndividual) {
         return res.status(404).json({ error: 'Individual account not found' });

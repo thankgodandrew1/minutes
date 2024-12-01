@@ -20,7 +20,9 @@ export default withApiAuthRequired(async function handler(
     const userId = session.user.sub;
 
     const individualAccount = await Individual.findOne({ userId });
-    const organizationAccount = await Organization.findOne({ userId });
+    const organizationAccount = await Organization.findOne({
+      userId,
+    });
     const familyAccount = await Family.findOne({ userId });
 
     res.status(200).json({

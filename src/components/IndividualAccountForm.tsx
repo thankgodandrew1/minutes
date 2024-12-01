@@ -22,7 +22,7 @@ export default function IndividualAccountForm() {
     formState: { errors },
     setError,
     trigger,
-    setValue, // setValue from react-hook-form
+    setValue,
   } = useForm<IndividualAccountFormData>();
   const router = useRouter();
   const [progress, setProgress] = useState(0);
@@ -154,7 +154,9 @@ export default function IndividualAccountForm() {
             Full Name
           </label>
           <input
-            {...register('fullName', { required: 'This field is required' })}
+            {...register('fullName', {
+              required: 'This field is required',
+            })}
             className="w-full p-3 border border-gray-700 rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-green-500"
             aria-required="true"
             aria-invalid={errors.fullName ? 'true' : 'false'}
@@ -219,7 +221,9 @@ export default function IndividualAccountForm() {
             Phone Number
           </label>
           <input
-            {...register('phoneNumber', { required: 'This field is required' })}
+            {...register('phoneNumber', {
+              required: 'This field is required',
+            })}
             className="w-full p-3 border border-gray-700 rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-green-500"
             aria-required="true"
             aria-invalid={errors.phoneNumber ? 'true' : 'false'}
@@ -239,7 +243,9 @@ export default function IndividualAccountForm() {
           </label>
           <input
             type="date"
-            {...register('dateOfBirth', { required: 'This field is required' })}
+            {...register('dateOfBirth', {
+              required: 'This field is required',
+            })}
             max={minDate}
             className="w-full p-3 border border-gray-700 rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-green-500"
             aria-required="true"
@@ -259,7 +265,9 @@ export default function IndividualAccountForm() {
             Home Address
           </label>
           <input
-            {...register('homeAddress', { required: 'This field is required' })}
+            {...register('homeAddress', {
+              required: 'This field is required',
+            })}
             className="w-full p-3 border border-gray-700 rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-green-500"
             aria-required="true"
             aria-invalid={errors.homeAddress ? 'true' : 'false'}

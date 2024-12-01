@@ -61,7 +61,10 @@ const MyQuotes: React.FC = () => {
   useEffect(() => {
     if (state.quoteDeleted) {
       const timer = setTimeout(() => {
-        setState((prevState) => ({ ...prevState, quoteDeleted: false }));
+        setState((prevState) => ({
+          ...prevState,
+          quoteDeleted: false,
+        }));
       }, 3000);
       return () => clearTimeout(timer);
     }

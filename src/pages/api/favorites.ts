@@ -17,7 +17,10 @@ export default async function handler(
       if (!userSub || !quoteId) {
         return res.status(400).json({ error: 'Missing userSub or quoteId' });
       }
-      const existingFavorite = await Favorite.findOne({ userSub, quoteId });
+      const existingFavorite = await Favorite.findOne({
+        userSub,
+        quoteId,
+      });
       if (existingFavorite) {
         return res.status(400).json({ error: 'Already favorited' });
       }
@@ -26,7 +29,10 @@ export default async function handler(
       return res.status(201).json({ success: true });
     } else if (req.method === 'PUT') {
       // Toggle favorite status
-      const existingFavorite = await Favorite.findOne({ userSub, quoteId });
+      const existingFavorite = await Favorite.findOne({
+        userSub,
+        quoteId,
+      });
       if (existingFavorite) {
         await Favorite.findOneAndDelete({ userSub, quoteId });
         return res.status(200).json({ success: true, action: 'removed' });
