@@ -1,4 +1,4 @@
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import React, { useEffect, useState } from 'react';
 import OrganizationAccountForm from '@/components/OrganizationAccountForm';
 import { useRouter } from 'next/router';

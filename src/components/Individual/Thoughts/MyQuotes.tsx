@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AiOutlineCheckCircle } from 'react-icons/ai';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import LoadingSpinner from '../../LoadingSpinner';
 import Pagination from '../../Pagination';
 import { useRouter } from 'next/router';

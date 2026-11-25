@@ -1,5 +1,5 @@
 import Layout from '@/components/Layout';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import Head from 'next/head';
 // import { use } from 'react';
 import Dashboard from '@/components/Individual/Thoughts/Dashboard';

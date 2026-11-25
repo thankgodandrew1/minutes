@@ -1,0 +1,29 @@
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { randomUUID } from 'crypto';
+import WorkspaceModel from '@/models/MinutesWorkspace';
+import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
+import { isHeadquarters } from '@/lib/minutes/permissions';
+import { stringField } from '@/lib/minutes/validation';
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  try {
+    const user = await authenticated(req, res);
+    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    const { workspace, member } = await scopedWorkspace(req.body.workspaceId, user.id);
+    if (workspace.kind !== 'group' || !isHeadquarters(member))
+      throw new HttpError(403, 'Only group administrators can create subspaces.');
+    const name = stringField(req.body.name, 'subspace name', 100, true);
+    if (workspace.subspaces?.some((space) => space.name.toLowerCase() === name.toLowerCase()))
+      throw new HttpError(409, 'A subspace with this name already exists.');
+    const subspace = { id: randomUUID(), name, createdAt: new Date().toISOString() };
+    const revision = workspace.subspaceRevision || 0;
+    const updated = await WorkspaceModel.updateOne(
+      { id: workspace.id, members: { $elemMatch: { userId: user.id, role: member.role } },
+        ...(revision ? { subspaceRevision: revision } : { $or: [{ subspaceRevision: 0 }, { subspaceRevision: { $exists: false } }] }) },
+      { $push: { subspaces: subspace }, $inc: { subspaceRevision: 1 } },
+      { runValidators: true }
+    );
+    if (!updated.modifiedCount) throw new HttpError(409, 'Subspace or access changed. Reload and try again.');
+    return res.status(201).json({ subspace, subspaceRevision: revision + 1 });
+  } catch (error) { return apiError(res, error); }
+}

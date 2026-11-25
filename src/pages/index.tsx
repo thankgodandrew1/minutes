@@ -1,41 +1,33 @@
-import AccountLayout from '@/components/AccountLayout';
-import { useUser } from '@auth0/nextjs-auth0/client';
-import Head from 'next/head';
-import { useRouter } from 'next/router';
-import LoadingSpinner from '@/components/LoadingSpinner';
-import FrontPage from '@/components/FrontPage';
+import type { GetServerSideProps } from 'next';
+import { getSession } from '@/lib/auth/server';
+import MinutesApp from '@/components/minutes/MinutesApp';
+import { authConfigured } from '@/lib/minutes/server';
 
-export const siteTitle = 'Create Account | Minutes';
-
-export default function MinutesFrontPage() {
-  const { user, isLoading } = useUser();
-
-  const router = useRouter();
-
-  if (isLoading) {
-    return (
-      <div>
-        <LoadingSpinner isLoading={isLoading} />
-      </div>
-    );
-  }
-
-  if (!user) {
-    router.push('login');
-    return null;
-  }
-  return (
-    <AccountLayout>
-      <Head>
-        <title>{siteTitle}</title>
-        <meta
-          name="description"
-          content="Capture moment that matter to you Minutes Website | Brigham Young University - Idaho"
-        ></meta>
-      </Head>
-      <div className="">
-        <FrontPage />
-      </div>
-    </AccountLayout>
-  );
+export interface MinutesPageProps {
+  user: { id: string; name: string; email: string } | null;
+  authAvailable: boolean;
 }
+export default function Home(props: MinutesPageProps) {
+  return <MinutesApp {...props} />;
+}
+export const getServerSideProps: GetServerSideProps<MinutesPageProps> = async ({
+  req,
+  res,
+}) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const authAvailable = authConfigured();
+  if (!authAvailable) return { props: { user: null, authAvailable } };
+  const session = await getSession(req, res);
+  return {
+    props: {
+      authAvailable,
+      user: session?.user?.sub
+        ? {
+            id: String(session.user.sub),
+            name: String(session.user.name || 'Member'),
+            email: String(session.user.email || ''),
+          }
+        : null,
+    },
+  };
+};

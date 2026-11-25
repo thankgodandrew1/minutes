@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import Pagination from '../../Pagination';
 import LoadingSpinner from '../../LoadingSpinner';
 import SearchInput from '../../SearchInput';

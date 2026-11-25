@@ -1,7 +1,7 @@
 import { connectToDatabase } from '@/utils/db';
 import Family from '@/models/Family';
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
+import { getSession, withApiAuthRequired } from '@/lib/auth/server';
 
 export default withApiAuthRequired(async function handler(
   req: NextApiRequest,

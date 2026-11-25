@@ -3,7 +3,7 @@ import Individual from '@/models/Individual';
 import Organization from '@/models/Organization';
 import Family from '@/models/Family';
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
+import { getSession, withApiAuthRequired } from '@/lib/auth/server';
 
 export default withApiAuthRequired(async function handler(
   req: NextApiRequest,

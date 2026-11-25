@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import { useState } from 'react';
 // import Link from 'next/link';
 
@@ -60,7 +60,7 @@ export default function AccountHeader() {
                   <a
                     className="block w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                     role="menuitem"
-                    href="/api/auth/logout"
+                    href="/logout"
                   >
                     Logout
                   </a>
