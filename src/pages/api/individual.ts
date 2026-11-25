@@ -1,7 +1,7 @@
 import { connectToDatabase } from '@/utils/db';
 import Individual from '@/models/Individual';
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
+import { getSession, withApiAuthRequired } from '@/lib/auth/server';
 import fetch from 'node-fetch';
 
 type ReCAPTCHAResponse = {

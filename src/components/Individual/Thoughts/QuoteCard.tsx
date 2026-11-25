@@ -8,7 +8,7 @@ import {
 } from 'react-icons/ai';
 import { DeleteQuoteButton } from './DeleteQuoteButton';
 import { useRouter } from 'next/router';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import { formatLikes } from '@/utils/formatLikes';
 import Modal from './QuoteModal';
 

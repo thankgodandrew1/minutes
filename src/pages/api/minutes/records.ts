@@ -1,0 +1,182 @@
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { randomUUID } from 'crypto';
+import RecordModel from '@/models/MinutesRecord';
+import {
+  authenticated,
+  apiError,
+  HttpError,
+  methodNotAllowed,
+  scopedWorkspace,
+} from '@/lib/minutes/server';
+import {
+  canCreate,
+  branchAccess,
+  canRead,
+  editableContentFilter,
+  isHeadquarters,
+  readableRecordsFilter,
+  recordForReader,
+} from '@/lib/minutes/permissions';
+import { parseContent } from '@/lib/minutes/validation';
+import {
+  historyEvent,
+  parseVisibility,
+  workflowChanges,
+  WorkflowError,
+} from '@/lib/minutes/workflow';
+import type { MinutesRecord, RecordAction } from '@/lib/minutes/types';
+import { subspaceAccess } from '@/lib/minutes/permissions';
+
+function validateAssignees(actions: MinutesRecord['actions'], workspace: import('@/lib/minutes/types').Workspace, branchId: string | null, subspaceId?: string | null) {
+  for (const action of actions)
+    for (const id of action.assigneeIds || []) {
+      const target = workspace.members.find((person) => person.userId === id);
+      if (!target || (branchId && !isHeadquarters(target) && !branchAccess(target, branchId)) ||
+        (subspaceId && !isHeadquarters(target) && !subspaceAccess(target, subspaceId)))
+        throw new HttpError(400, 'Task assignees must have access to this record space.');
+    }
+}
+
+export default async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
+  try {
+    const user = await authenticated(req, res);
+    const { workspace, member } = await scopedWorkspace(
+      req.method === 'GET' ? req.query.workspaceId : req.body.workspaceId,
+      user.id
+    );
+    if (req.method === 'GET') {
+      const filter = readableRecordsFilter(workspace.id, member);
+      if (req.query.id !== undefined) {
+        if (typeof req.query.id !== 'string' || req.query.id.length > 100)
+          throw new HttpError(400, 'Invalid record.');
+        const record = (await RecordModel.findOne({
+          ...filter,
+          id: req.query.id,
+        }).lean()) as unknown as MinutesRecord | null;
+        if (!record || !canRead(record, member))
+          throw new HttpError(404, 'Record not found.');
+        return res.json({ record: recordForReader(record, member) });
+      }
+      const records = (await RecordModel.find(filter)
+        .sort({ updatedAt: -1 })
+        .lean()) as unknown as MinutesRecord[];
+      return res.json({
+        records: records
+          .filter((record) => canRead(record, member))
+          .map((record) => recordForReader(record, member)),
+      });
+    }
+    if (!['POST', 'PATCH'].includes(req.method || ''))
+      return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);
+    const now = new Date().toISOString();
+    if (req.method === 'POST') {
+      const branchId = req.body.branchId || null;
+      const subspaceId = req.body.subspaceId || null;
+      if (branchId && subspaceId) throw new HttpError(400, 'Choose one record scope.');
+      if (branchId && workspace.kind !== 'organization') throw new HttpError(400, 'Only organizations have branches.');
+      if (subspaceId && (workspace.kind !== 'group' || !workspace.subspaces?.some((s) => s.id === subspaceId)))
+        throw new HttpError(400, 'Subspace not found.');
+      if (branchId && !workspace.branches.some((b) => b.id === branchId))
+        throw new HttpError(400, 'Branch not found.');
+      if (!canCreate(member, branchId, subspaceId))
+        throw new HttpError(403, 'You cannot create records in this branch.');
+      const content = parseContent(req.body.content || {});
+      validateAssignees(content.actions, workspace, branchId, subspaceId);
+      const visibility = parseVisibility(
+        req.body.visibility || (branchId ? 'branch' : subspaceId ? 'subspace' : 'private'),
+        branchId,
+        subspaceId
+      );
+      if (
+        !isHeadquarters(member) &&
+        !['private', 'branch', 'subspace'].includes(visibility)
+      )
+        throw new HttpError(403, 'Headquarters controls wider distribution.');
+      const initial: MinutesRecord = {
+        ...content,
+        id: randomUUID(),
+        workspaceId: workspace.id,
+        branchId,
+        subspaceId,
+        authorId: user.id,
+        authorName: user.name,
+        visibility,
+        approval: 'draft',
+        publication: 'draft',
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+        history: [],
+        reviewNote: '',
+      };
+      const created = await RecordModel.create({
+        ...initial,
+        history: [historyEvent(initial, user, 'Created draft', now)],
+      });
+      return res.status(201).json({
+        record: recordForReader(
+          created.toObject() as unknown as MinutesRecord,
+          member
+        ),
+      });
+    }
+    if (typeof req.body.id !== 'string' || req.body.id.length > 100)
+      throw new HttpError(400, 'Invalid record.');
+    const record = (await RecordModel.findOne({
+      id: req.body.id,
+      workspaceId: workspace.id,
+    }).lean()) as unknown as MinutesRecord | null;
+    if (!record || !canRead(record, member))
+      throw new HttpError(404, 'Record not found.');
+    const revision = req.body.revision;
+    if (!Number.isInteger(revision) || revision < 1)
+      throw new HttpError(400, 'Provide the record revision you are changing.');
+    // Check staleness first: a stale request is a conflict even when the newer state forbids the action.
+    if (revision !== record.revision)
+      throw new HttpError(
+        409,
+        'This record has changed. Reload before editing.'
+      );
+    const action = req.body.action as RecordAction;
+    const changes = workflowChanges(record, member, action, req.body);
+    if (action === 'save' && changes.actions)
+      validateAssignees(changes.actions, workspace, record.branchId, record.subspaceId);
+    const next = { ...record, ...changes };
+    const updated = (await RecordModel.findOneAndUpdate(
+      {
+        id: record.id,
+        workspaceId: workspace.id,
+        revision: record.revision,
+        // Approved/reviewing content stays locked even if a future code path skips canEdit.
+        ...(action === 'save' ? editableContentFilter : {}),
+      },
+      {
+        $set: { ...changes, updatedAt: now },
+        $inc: { revision: 1 },
+        $push: {
+          history: historyEvent(
+            next,
+            user,
+            action,
+            now,
+            action === 'request_changes' ? changes.reviewNote : undefined
+          ),
+        },
+      },
+      { new: true, runValidators: true }
+    ).lean()) as unknown as MinutesRecord | null;
+    if (!updated)
+      throw new HttpError(
+        409,
+        'This record has changed. Reload and try again.'
+      );
+    return res.json({ record: recordForReader(updated, member) });
+  } catch (error) {
+    if (error instanceof WorkflowError)
+      return res.status(error.status).json({ error: error.message });
+    return apiError(res, error);
+  }
+}

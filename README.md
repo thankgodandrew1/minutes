@@ -1,40 +1,86 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Minutes
 
-## Getting Started
+A home for meeting minutes, decisions, and shared history. The pilot centers on one workflow: branches create records, headquarters reviews them, and authorized administrators choose the publication audience.
 
-First, run the development server:
+## Start the local pilot
 
-```bash
+Use Node.js 22.18+; Node.js 24 is recommended.
+
+```powershell
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open **http://localhost:3000/login?mode=signup** to create an account. Verify it using the development inbox linked on the sign-in screen, then sign in and create a workspace. Real credentials are in ignored `.env.local`; `.env.example` is a safe template. The local email inbox previews verification/reset messages without sending them.
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+Authentication is managed inside Minutes with **Better Auth and MongoDB**. Auth0 has been removed. Registration, email verification, login, password recovery, database sessions, sign-out, CSRF checks, and database-backed rate limits are implemented. See [authentication setup and production requirements](docs/AUTHENTICATION.md).
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
+The home page offers a clearly labelled demo when signed out, covering every feature: an organization with nested branches and branch administrators, a family group with private subspaces, a personal space, records in every approval state with full histories, assigned tasks, goals, scheduled quotes, and photos and a video in Memories. **View as** switches between the sample people (owner, headquarters, branch administrator, secretary, subspace member) so visitors can see the permission rules from each side. Demo changes, including uploaded files, stay in this browser (localStorage and IndexedDB) and are never uploaded; **Reset the demo** restores the sample. Demo dates are relative to today. Demo public records do not have shareable public URLs.
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+## Pilot behavior
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+- One identity can own or join multiple organization, family/group and personal workspaces.
+- Organizations can nest branches. Membership is scoped to exact branches, without implicit access to descendant branches.
+- The hierarchy view supports branch renaming/reparenting, cycle checks and protected concurrent edits. Headquarters can assign/revoke exact branch access through **Members**. See [storage and branch behavior](docs/STORAGE_AND_BRANCHES.md).
+- Minutes and events include attendees, agenda, discussion, decisions, action items and the next meeting date.
+- Drafts start restricted. Submission, approval and publication are separate steps.
+- Approval, publication and visibility are displayed independently. **Save audience** changes only visibility; **Publish record** changes only publication. Review corrections require feedback. See [roles and workflow](docs/ROLES_AND_WORKFLOW.md).
+- Role presets: owner, headquarters administrator, branch administrator, secretary and member.
+- Headquarters has workspace oversight. Branch administrators cannot publish to other branches, the entire workspace, or the public.
+- Approved content is locked by the permission policy and by the database write itself. Saved revisions and workflow transitions retain snapshots. Stale writes return HTTP 409, and the interface reloads the latest version.
+- Only approved, published, explicitly public records appear at `/public/:id`, with content fields only. Unpublishing removes subsequent access; public responses are not cached.
+- Invitation links expire after seven days. Tokens are stored as hashes and can be accepted once by their intended verified email address. Headquarters can see pending invitations under **Members**, revoke them, or reissue a link (which replaces the earlier one). Invitation emails are not automatically sent. See [access and integrity](docs/ACCESS_AND_INTEGRITY.md).
+- **Branches** and **Subspaces** each show their people: administrators can change access, add existing members, or invite someone by email straight into one branch or subspace. Branch and subspace administrators can invite into the spaces they run.
+- **Memories** (photos and videos shared from readable records) and **your profile** are views inside the app. **Quotes** has its own page; owners schedule them and they appear on the overview.
+- **Print / PDF** produces a formal A4 minutes document: letterhead, reference number, numbered sections and resolutions, action-item table, approval line, signature blocks, and a DRAFT watermark until approved. Markdown export is also available.
 
-## Learn More
+## Validation
 
-To learn more about Next.js, take a look at the following resources:
+```powershell
+npm test
+npm run test:auth
+npm run test:branches
+npm run test:workflow
+npm run test:integrity
+npm run test:expansion
+npm run test:uploads
+npm run test:smoke
+npm run typecheck
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`test:auth` needs the running local development server and local email mode. It uses two temporary users and one temporary workspace in your configured database, then cleans up its own data. Unit tests cover permissions, validation and authentication configuration. Production builds include type checks; lint is a separate command because legacy pages retain formatting/lint issues.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+`test:branches` uses four temporary verified accounts and isolated legacy fixtures to check storage coexistence and exact branch access, then removes its own data. `npm run storage:check` performs a read-only collection inspection without migrating anything.
 
-## Deploy on Vercel
+`test:workflow` checks the fixed presets and independent approval/publication/visibility states against MongoDB and public URLs, including hiding draft history from ordinary readers. Run connected suites serially; authentication throttling stays enabled.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`test:integrity` uses six temporary verified accounts to check implementation choices 7–11: the full read matrix for every preset, approved-content locks, simultaneous writes and revision checks, history snapshots, invitation hashing/expiry/reissue/revocation/atomic acceptance, and public page contents and caching. The shared fixtures wait out authentication rate limits, so this suite takes about a minute longer than its checks alone.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+`test:uploads` streams a 60 MB video (set `MINUTES_TEST_VIDEO_MB` to change it) and checks exact downloads, byte-range seeking, the 25 MB and video limits, cleanup after rejected uploads, storage accounting, and that access checks run before any upload data is read. Its duration depends on your connection to MongoDB.
+
+## Attachments
+
+Records accept images, PDFs, plain text and Word files up to 25 MB, and MP4, QuickTime (iPhone) or WebM videos up to `MINUTES_MAX_VIDEO_MB` (default 150 MB). Files stream into MongoDB GridFS. `MINUTES_FILE_STORAGE_MB` (default 256 MB) caps total file storage; keep it well below your cluster's capacity, since an Atlas M0 free cluster holds 512 MB for everything. Each upload is one request, and Node ends requests after five minutes, so the practical video size also depends on upload speed. See [the expansion review](docs/MVP_EXPANSION_REVIEW.md).
+
+## Production email
+
+Use HTTPS and set `AUTH_EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, and `EMAIL_FROM` in the private environment. Add SMTP credentials if your provider requires them. Local email preview is development-only and is intentionally rejected in production. Test actual delivery and configure backups, monitoring, and trusted proxy handling before a public launch.
+
+## Structure
+
+- `src/lib/auth/`: Better Auth, session compatibility, email delivery and configuration
+- `src/components/minutes/`: application, authentication screens and shared legacy shell
+- `src/lib/minutes/`: record types, permissions, validation and sample data
+- `src/models/Minutes*.ts`: workspace and record schemas
+- `src/pages/api/minutes/`: authenticated workspace, branch, record and invitation routes
+- `src/pages/api/auth/`: authentication endpoints
+- `src/pages/public/`, `src/pages/invite/`: public records and invitation acceptance
+- `src/styles/minutes.css`: responsive design and print styling
+- `tests/`, `scripts/auth-integration.mjs`: unit and connected acceptance checks
+
+New collections coexist with old account, journal and quote data. Legacy identities are not automatically linked to new accounts; historical ownership migration needs a verified mapping. Old account/home URLs redirect into the workspace flow. Journals and quotes remain legacy features with refreshed navigation and server-derived identity checks.
+
+Compatible dependency updates refresh the old lockfile. The journal editor uses `react-quill-new` and DOMPurify. A PostCSS override selects a patched compatible release. Quill still reports a low-severity advisory for HTML export; no unsanitized HTML export is provided. Recheck advisories before deployment.
+
+See [the six-day pilot plan](docs/PILOT_PLAN.md) for completed work, remaining launch checks and deferred features.

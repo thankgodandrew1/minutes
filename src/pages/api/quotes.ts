@@ -1,5 +1,5 @@
-import { connectToDatabase } from '@/utils/db';
 import Quote from '@/models/Quote';
+import { legacyIdentity } from '@/lib/minutes/server';
 import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
@@ -7,11 +7,11 @@ export default async function handler(
   res: NextApiResponse
 ) {
   try {
-    await connectToDatabase();
-
-    const userSub = req.body.userSub || req.query.userSub;
+    const identity = await legacyIdentity(req, res);
+    if (!identity) return;
+    const userSub = identity.id;
     const page = parseInt(req.query.page as string) || 1;
-    const limit = 1000000000000;
+    const limit = 100;
     const skip = (page - 1) * limit;
 
     if (req.method === 'GET') {

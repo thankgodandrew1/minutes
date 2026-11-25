@@ -1,4 +1,4 @@
-// import { getSession } from '@auth0/nextjs-auth0';
+// import { getSession } from '@/lib/auth/server';
 
 // export default async function ProfileServer() {
 //   const { user } = await getSession();
@@ -14,8 +14,8 @@
 //   );
 // }
 
-import { connectToDatabase } from '@/utils/db';
 import Entry from '@/models/Entry';
+import { legacyIdentity } from '@/lib/minutes/server';
 import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
@@ -23,9 +23,9 @@ export default async function handler(
   res: NextApiResponse
 ) {
   try {
-    await connectToDatabase();
-
-    const userSub = req.body.userSub || req.query.userSub;
+    const identity = await legacyIdentity(req, res);
+    if (!identity) return;
+    const userSub = identity.id;
 
     if (!userSub) {
       return res.status(401).json({ error: 'User not authenticated' });

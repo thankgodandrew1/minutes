@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbc78d"/><stop offset="1" stop-color="#fff3dc"/></linearGradient>
+    <linearGradient id="lawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fca6b"/><stop offset="1" stop-color="#4e9a4a"/></linearGradient>
+    <radialGradient id="bulb" r=".5"><stop offset="0" stop-color="#fff6c8"/><stop offset=".4" stop-color="#ffd86b"/><stop offset="1" stop-color="#ffd86b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <circle cx="200" cy="300" r="160" fill="#4e8f46"/><circle cx="90" cy="380" r="130" fill="#3f7d3b"/><circle cx="1040" cy="300" r="170" fill="#4e8f46"/><circle cx="1150" cy="400" r="120" fill="#3f7d3b"/>
+  <rect x="185" y="380" width="30" height="180" fill="#6b4a32"/><rect x="1030" y="400" width="30" height="170" fill="#6b4a32"/>
+  <path d="M0 520h1200v280H0z" fill="url(#lawn)"/>
+  <path d="M200 200 Q600 330 1040 200" fill="none" stroke="#5b4a3a" stroke-width="3"/>
+  <path d="M200 250 Q600 400 1040 250" fill="none" stroke="#5b4a3a" stroke-width="3"/>
+  <g fill="url(#bulb)">
+    <circle cx="300" cy="238" r="22"/><circle cx="400" cy="262" r="22"/><circle cx="500" cy="276" r="22"/><circle cx="600" cy="280" r="22"/><circle cx="700" cy="276" r="22"/><circle cx="800" cy="262" r="22"/><circle cx="900" cy="240" r="22"/>
+    <circle cx="300" cy="296" r="22"/><circle cx="400" cy="326" r="22"/><circle cx="500" cy="344" r="22"/><circle cx="600" cy="350" r="22"/><circle cx="700" cy="344" r="22"/><circle cx="800" cy="326" r="22"/><circle cx="900" cy="298" r="22"/>
+  </g>
+  <path d="M420 460 L600 380 L780 460 Z" fill="#fff"/><path d="M420 460q45 22 90 0t90 0t90 0t90 0" fill="#fff" stroke="#7052ce" stroke-width="5"/>
+  <rect x="596" y="400" width="8" height="200" fill="#9a9a9a"/>
+  <ellipse cx="600" cy="600" rx="220" ry="40" fill="#f7efe4"/><rect x="420" y="600" width="12" height="110" fill="#a07a58"/><rect x="768" y="600" width="12" height="110" fill="#a07a58"/>
+  <g><circle cx="500" cy="590" r="16" fill="#e76f51"/><circle cx="560" cy="596" r="16" fill="#e9c46a"/><circle cx="640" cy="596" r="16" fill="#2a9d8f"/><circle cx="700" cy="590" r="16" fill="#7052ce"/></g>
+  <g fill="#c9b6f5"><rect x="330" y="610" width="60" height="90" rx="10"/><rect x="810" y="610" width="60" height="90" rx="10"/></g>
+  <g fill="#e76f51"><circle cx="120" cy="660" r="10"/><circle cx="150" cy="690" r="8"/><circle cx="1080" cy="670" r="10"/></g><g fill="#fff"><circle cx="300" cy="740" r="8"/><circle cx="930" cy="730" r="9"/></g>
+</svg>

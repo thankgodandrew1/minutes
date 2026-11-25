@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { FiFile, FiFileText, FiFilm, FiImage } from 'react-icons/fi';
+import { demoFileUrl } from '@/lib/minutes/demoFiles';
+
+export interface AttachmentItem {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  shareInMemories: boolean;
+  createdAt?: string;
+  caption?: string;
+  /** Demo sample files are static; demo uploads live in IndexedDB; real files use the download route. */
+  src?: string;
+}
+export const isMedia = (mime: string) =>
+  mime.startsWith('image/') || mime.startsWith('video/');
+
+export function useMediaUrl(
+  item: Pick<AttachmentItem, 'id' | 'src'>,
+  demo: boolean
+) {
+  const [url, setUrl] = useState<string | undefined>(
+    item.src ||
+      (demo ? undefined : `/api/attachments?id=${encodeURIComponent(item.id)}`)
+  );
+  useEffect(() => {
+    if (!demo || item.src) return;
+    let active = true;
+    demoFileUrl(item.id)
+      .then((value) => active && setUrl(value))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [demo, item.id, item.src]);
+  return url;
+}
+export function FileIcon({ mime }: { mime: string }) {
+  if (mime.startsWith('image/')) return <FiImage />;
+  if (mime.startsWith('video/')) return <FiFilm />;
+  if (mime === 'application/pdf' || mime.startsWith('text/'))
+    return <FiFileText />;
+  return <FiFile />;
+}
+/** Image or video, with lazy loading; videos show their first frame until played. */
+export function Media({
+  item,
+  demo,
+  controls = false,
+  className,
+}: {
+  item: Pick<AttachmentItem, 'id' | 'src' | 'mime' | 'filename' | 'caption'>;
+  demo: boolean;
+  controls?: boolean;
+  className?: string;
+}) {
+  const url = useMediaUrl(item, demo);
+  if (!url)
+    return (
+      <span className={`mn-media-placeholder ${className || ''}`}>
+        <FileIcon mime={item.mime} />
+      </span>
+    );
+  return item.mime.startsWith('video/') ? (
+    <video
+      className={className}
+      src={controls ? url : `${url}#t=0.1`}
+      controls={controls}
+      preload="metadata"
+      playsInline
+      muted={!controls}
+    />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className={className}
+      src={url}
+      alt={item.caption || item.filename}
+      loading="lazy"
+    />
+  );
+}
+export function DownloadLink({
+  item,
+  demo,
+  children,
+}: {
+  item: AttachmentItem;
+  demo: boolean;
+  children: React.ReactNode;
+}) {
+  const url = useMediaUrl(item, demo);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      download={demo ? item.filename : undefined}
+    >
+      {children}
+    </a>
+  );
+}

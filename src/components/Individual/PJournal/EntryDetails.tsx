@@ -1,8 +1,9 @@
+import DOMPurify from 'dompurify';
 import { useState, useEffect, useCallback } from 'react';
 // import { useRouter } from 'next/router';
 // import Link from 'next/link';
 // import axios from 'axios';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 // import Image from 'next/image';
 import LoadingSpinner from '../../LoadingSpinner';
 
@@ -86,7 +87,7 @@ const parseHTMLContent = (htmlContent: string): string => {
     iframe.style.height = '300px';
   });
 
-  return parsedHtml.body.innerHTML;
+  return DOMPurify.sanitize(parsedHtml.body.innerHTML);
 };
 
 const EntryDetails = ({

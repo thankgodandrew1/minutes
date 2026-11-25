@@ -1,6 +1,6 @@
-import { connectToDatabase } from '@/utils/db';
 import Favorite from '@/models/Favorite';
 import Quote from '@/models/Quote';
+import { legacyIdentity } from '@/lib/minutes/server';
 import { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(
@@ -8,9 +8,9 @@ export default async function handler(
   res: NextApiResponse
 ) {
   try {
-    await connectToDatabase();
-
-    const userSub = req.query.userSub as string;
+    const identity = await legacyIdentity(req, res);
+    if (!identity) return;
+    const userSub = identity.id;
     const quoteId = req.query.quoteId as string;
 
     if (req.method === 'POST') {
