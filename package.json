@@ -21,6 +21,7 @@
     "test:uploads": "node scripts/upload-integration.mjs",
     "test:spaces": "node scripts/spaces-integration.mjs",
     "test:favorites": "node scripts/favorites-integration.mjs",
+    "test:briefing": "node scripts/briefing-integration.mjs",
     "test:space-rollback": "tsx scripts/space-rollback-integration.mjs",
     "storage:check": "node scripts/inspect-storage.mjs",
     "start": "next start",
