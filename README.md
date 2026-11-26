@@ -26,12 +26,17 @@ The home page offers a clearly labelled demo when signed out, covering every fea
 - Drafts start restricted. Submission, approval and publication are separate steps.
 - Approval, publication and visibility are displayed independently. **Save audience** changes only visibility; **Publish record** changes only publication. Review corrections require feedback. See [roles and workflow](docs/ROLES_AND_WORKFLOW.md).
 - Role presets: owner, headquarters administrator, branch administrator, secretary and member.
+- Each person sees only their own branches or subspaces and the people in them; headquarters sees everything. Menus and buttons show only what a role can use, and a personal space never mentions other people.
+- Only headquarters (or group administrators) can delete a branch or subspace, in two steps: choose where its records go, then type its exact name. Records and goals are always kept.
+- Every action that changes something asks for confirmation first, including signing out.
+- Photos and videos can carry a caption, added when uploading or later by anyone who can attach files to the record. Memories and quotes have a heart: everyone sees how many people like an item, but names only of people they can already see. **Favorites** collects your own liked memories and quotes from every workspace.
 - Headquarters has workspace oversight. Branch administrators cannot publish to other branches, the entire workspace, or the public.
 - Approved content is locked by the permission policy and by the database write itself. Saved revisions and workflow transitions retain snapshots. Stale writes return HTTP 409, and the interface reloads the latest version.
 - Only approved, published, explicitly public records appear at `/public/:id`, with content fields only. Unpublishing removes subsequent access; public responses are not cached.
 - Invitation links expire after seven days. Tokens are stored as hashes and can be accepted once by their intended verified email address. Headquarters can see pending invitations under **Members**, revoke them, or reissue a link (which replaces the earlier one). Invitation emails are not automatically sent. See [access and integrity](docs/ACCESS_AND_INTEGRITY.md).
 - **Branches** and **Subspaces** each show their people: administrators can change access, add existing members, or invite someone by email straight into one branch or subspace. Branch and subspace administrators can invite into the spaces they run.
-- **Memories** (photos and videos shared from readable records) and **your profile** are views inside the app. **Quotes** has its own page; owners schedule them and they appear on the overview.
+- **Memories** (photos and videos shared from readable records) and **your profile** are views inside the app. Files attached to one record appear as one album: opening it gives a carousel (arrows, arrow keys, swipe or thumbnails) through its photos and videos, then the record’s documents, which can be downloaded. Documents only travel with a record that has shared photos or videos, and only to people who can read that record.
+- **Meeting minutes** and **event or historical records** have different forms. An event asks what happened, when and where, who hosted, who was there and its highlights, with photos up front; the programme and follow-ups are optional. Both kinds share the same review, history, audiences and print layout, each in its own words. **Quotes** has its own page; owners schedule them and they appear on the overview.
 - **Print / PDF** produces a formal A4 minutes document: letterhead, reference number, numbered sections and resolutions, action-item table, approval line, signature blocks, and a DRAFT watermark until approved. Markdown export is also available.
 
 ## Validation
@@ -44,6 +49,8 @@ npm run test:workflow
 npm run test:integrity
 npm run test:expansion
 npm run test:uploads
+npm run test:spaces
+npm run test:favorites
 npm run test:smoke
 npm run typecheck
 npm run build

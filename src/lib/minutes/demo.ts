@@ -11,6 +11,7 @@ import type {
   Workspace,
 } from './types';
 import type { MinutesGoal } from './goals';
+import type { FavoriteEntry } from './favorites';
 
 /** Demo data lives only in this browser. Bump the key when the sample changes shape. */
 export const DEMO_STORAGE_KEY = 'minutes-demo-v2';
@@ -55,6 +56,7 @@ export interface DemoState {
   quotes: DemoQuote[];
   attachments: DemoAttachment[];
   taskProgress: DemoTaskProgress[];
+  favorites: FavoriteEntry[];
 }
 
 /** Dates are relative to today so the sample never looks stale. */
@@ -994,7 +996,8 @@ export function demoAttachments(): DemoAttachment[] {
     mime,
     size,
     src,
-    createdAt: instant(day, 16),
+    // Same-day files keep their listed order (seconds follow the file number).
+    createdAt: new Date(new Date(instant(day, 16)).getTime() + Number(id.replace(/\D/g, '') || 0) * 1000).toISOString(),
     shareInMemories,
     caption,
   });
@@ -1082,6 +1085,30 @@ export function demoAttachments(): DemoAttachment[] {
       true,
       'Christmas lunch at the family house'
     ),
+    // The outreach event's files form a full album: two photos, a video and its programme.
+    file(
+      'demo-file-8',
+      'demo-record-3',
+      'demo-org',
+      'Health screening tent.svg',
+      'image/svg+xml',
+      3800,
+      '/demo/memories/screening.svg',
+      -6,
+      true,
+      'The free health screening tent'
+    ),
+    file(
+      'demo-file-9',
+      'demo-record-3',
+      'demo-org',
+      'Outreach programme and screening summary.txt',
+      'text/plain',
+      720,
+      '/demo/files/outreach-programme.txt',
+      -6,
+      false
+    ),
   ];
 }
 export function demoTaskProgress(): DemoTaskProgress[] {
@@ -1101,6 +1128,20 @@ export function demoTaskProgress(): DemoTaskProgress[] {
     },
   ];
 }
+/** Sample likes, so Memories and Quotes show who else loved them. */
+export function demoFavorites(): FavoriteEntry[] {
+  const like = (kind: FavoriteEntry['kind'], itemId: string, workspaceId: string, userIds: string[]) =>
+    userIds.map((userId) => ({ kind, itemId, workspaceId, userId }));
+  return [
+    ...like('memory', 'demo-file-1', 'demo-org', [DEMO_USER.id, 'p-ada', 'p-tunde', 'p-sarah']),
+    ...like('memory', 'demo-file-2', 'demo-org', ['p-sarah', 'p-ifeoma', 'p-chiamaka']),
+    ...like('memory', 'demo-file-4', 'demo-org', ['p-sarah', 'p-emeka']),
+    ...like('memory', 'demo-file-6', 'demo-group', [DEMO_USER.id, 'p-daniel', 'p-ruth', 'p-grace']),
+    ...like('memory', 'demo-file-7', 'demo-group', ['p-grace', 'p-kemi']),
+    ...like('quote', 'demo-quote-1', 'demo-org', [DEMO_USER.id, 'p-ada', 'p-chiamaka']),
+    ...like('quote', 'demo-quote-3', 'demo-group', ['p-grace', 'p-kemi', 'p-ruth']),
+  ];
+}
 export function demoState(): DemoState {
   return {
     workspaces: demoWorkspaces(),
@@ -1109,6 +1150,7 @@ export function demoState(): DemoState {
     quotes: demoQuotes(),
     attachments: demoAttachments(),
     taskProgress: demoTaskProgress(),
+    favorites: demoFavorites(),
   };
 }
 /** Pending invitations shown in the demo, so the invitation list is not empty. */

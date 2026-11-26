@@ -33,10 +33,12 @@ export default function AttachmentsPanel({
   busy: boolean;
   limitText: string;
   progress: number | null;
-  onUpload: (files: File[], shareInMemories: boolean) => void;
+  /** Resolves true once the upload was confirmed and finished. */
+  onUpload: (files: File[], shareInMemories: boolean, caption: string) => Promise<boolean>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [share, setShare] = useState(true);
+  const [caption, setCaption] = useState('');
   const [dragging, setDragging] = useState(false);
   const media = items.filter((item) => isMedia(item.mime));
   const documents = items.filter((item) => !isMedia(item.mime));
@@ -45,7 +47,7 @@ export default function AttachmentsPanel({
     setDragging(false);
     if (!canUpload || busy) return;
     const files = Array.from(event.dataTransfer.files);
-    if (files.length) onUpload(files, share);
+    if (files.length) onUpload(files, share, caption).then((done) => done && setCaption(''));
   }
 
   return (
@@ -124,7 +126,7 @@ export default function AttachmentsPanel({
             onChange={(event) => {
               const files = Array.from(event.target.files || []);
               event.target.value = '';
-              if (files.length) onUpload(files, share);
+              if (files.length) onUpload(files, share, caption).then((done) => done && setCaption(''));
             }}
           />
           {progress !== null ? (
@@ -152,6 +154,15 @@ export default function AttachmentsPanel({
               onChange={(event) => setShare(event.target.checked)}
             />
             Share photos and videos to Memories
+          </label>
+          <label className="mn-caption-input">
+            Caption <small>Optional, shown in Memories</small>
+            <input
+              maxLength={200}
+              value={caption}
+              placeholder="e.g. Volunteers at the outreach"
+              onChange={(event) => setCaption(event.target.value)}
+            />
           </label>
         </div>
       ) : (

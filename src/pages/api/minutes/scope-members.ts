@@ -3,6 +3,7 @@ import WorkspaceModel from '@/models/MinutesWorkspace';
 import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
 import { branchAccess, isHeadquarters, subspaceAccess } from '@/lib/minutes/permissions';
 import { stringField } from '@/lib/minutes/validation';
+import { workspaceForMember } from '@/lib/minutes/spaces';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -39,6 +40,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'members.$[target].subspaceGrants': subspaceGrants } },
     { arrayFilters: [{ 'target.userId': userId }], runValidators: true });
     if (!changed.matchedCount) throw new HttpError(409, 'Membership changed. Reload and try again.');
-    return res.json({ member: { ...target, branchIds, branchGrants, subspaceGrants } });
+    // Answer with the person as the actor may see them (a branch admin sees only shared branches).
+    const updated = { ...target, branchIds, branchGrants, subspaceGrants };
+    const visible = workspaceForMember(
+      { ...workspace, members: workspace.members.map((person) => (person.userId === userId ? updated : person)) },
+      actor.userId
+    ).members.find((person) => person.userId === userId);
+    return res.json({ member: visible || null, userId });
   } catch (error) { return apiError(res, error); }
 }

@@ -1,5 +1,13 @@
 // Helpers and the dialog shell shared by the Minutes views.
-import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { FiX } from 'react-icons/fi';
 
 export function formatDate(value: string, long = false) {
@@ -77,24 +85,33 @@ export async function request(path: string, method = 'GET', body?: unknown) {
     );
   return data;
 }
+// Open dialogs, newest last: only the top one answers Escape and keeps focus.
+const openDialogs: object[] = [];
 export function Dialog({
   title,
   children,
   onClose,
   wide = false,
+  small = false,
+  eyebrow = 'MINUTES WORKSPACE',
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  small?: boolean;
+  eyebrow?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const token = {};
+    openDialogs.push(token);
     const previous = document.activeElement as HTMLElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     ref.current?.focus();
     function keyboard(event: KeyboardEvent) {
+      if (openDialogs.at(-1) !== token) return;
       if (event.key === 'Escape') onClose();
       if (event.key === 'Tab') {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(
@@ -125,6 +142,7 @@ export function Dialog({
     }
     document.addEventListener('keydown', keyboard);
     return () => {
+      openDialogs.splice(openDialogs.indexOf(token), 1);
       document.body.style.overflow = overflow;
       document.removeEventListener('keydown', keyboard);
       previous?.focus();
@@ -143,11 +161,11 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`mn-dialog ${wide ? 'mn-dialog-wide' : ''}`}
+        className={`mn-dialog ${wide ? 'mn-dialog-wide' : ''} ${small ? 'mn-dialog-small' : ''}`}
       >
         <div className="mn-dialog-heading">
           <div>
-            <span className="mn-eyebrow">MINUTES WORKSPACE</span>
+            <span className="mn-eyebrow">{eyebrow}</span>
             <h2>{title}</h2>
           </div>
           <button
@@ -161,5 +179,81 @@ export function Dialog({
         {children}
       </div>
     </div>
+  );
+}
+
+export interface ConfirmOptions {
+  title: string;
+  message?: ReactNode;
+  confirmLabel?: string;
+  /** Destructive or hard-to-undo actions get a red confirm button. */
+  danger?: boolean;
+}
+type Confirm = (options: ConfirmOptions) => Promise<boolean>;
+const ConfirmContext = createContext<Confirm | null>(null);
+
+/** Every action asks first: `await confirm({...})` resolves true only when the person confirms. */
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [asking, setAsking] = useState<ConfirmOptions | null>(null);
+  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const confirm = useCallback<Confirm>(
+    (options) =>
+      new Promise<boolean>((resolve) => {
+        resolver.current?.(false);
+        resolver.current = resolve;
+        setAsking(options);
+      }),
+    []
+  );
+  const answer = useCallback((ok: boolean) => {
+    const resolve = resolver.current;
+    resolver.current = null;
+    setAsking(null);
+    resolve?.(ok);
+  }, []);
+  const cancel = useCallback(() => answer(false), [answer]);
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      {asking && (
+        // Rendered beside the app, so it brings the app's colours and type with it.
+        <div className="mn-app mn-layer">
+          <Dialog
+            title={asking.title}
+            onClose={cancel}
+            small
+            eyebrow="PLEASE CONFIRM"
+          >
+            <div className="mn-confirm">
+              {asking.message && (
+                <div className="mn-confirm-message">{asking.message}</div>
+              )}
+              <div className="mn-dialog-footer">
+                <button
+                  type="button"
+                  className="mn-button mn-secondary"
+                  onClick={cancel}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={`mn-button ${asking.danger ? 'mn-danger' : 'mn-primary'}`}
+                  onClick={() => answer(true)}
+                >
+                  {asking.confirmLabel || 'Continue'}
+                </button>
+              </div>
+            </div>
+          </Dialog>
+        </div>
+      )}
+    </ConfirmContext.Provider>
+  );
+}
+export function useConfirm(): Confirm {
+  const confirm = useContext(ConfirmContext);
+  return (
+    confirm || ((options) => Promise.resolve(window.confirm(options.title)))
   );
 }

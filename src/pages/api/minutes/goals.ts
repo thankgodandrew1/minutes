@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import GoalModel from '@/models/MinutesGoal';
+import { createInSpace } from '@/lib/minutes/scopedCreation';
 import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
 import { branchAccess, canCreate, isHeadquarters, subspaceAccess } from '@/lib/minutes/permissions';
 import { canEditGoal, canReadGoal, type MinutesGoal } from '@/lib/minutes/goals';
@@ -60,8 +61,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const targetDate = parseTargetDate(req.body.targetDate);
       const visibility = parseVisibility(req.body.visibility || (subspaceId ? 'subspace' : branchId ? 'branch' : 'private'), branchId, subspaceId, isHeadquarters(member));
       const milestones = parseMilestones(req.body.milestones || [], workspace, branchId, subspaceId);
-      const goal = await GoalModel.create({ id: randomUUID(), workspaceId: workspace.id, branchId, subspaceId, creatorId: user.id,
-        title, description, targetDate, visibility, milestones, status: 'active', revision: 1, createdAt: now, updatedAt: now });
+      const document = { id: randomUUID(), workspaceId: workspace.id, branchId, subspaceId, creatorId: user.id,
+        title, description, targetDate, visibility, milestones, status: 'active', revision: 1, createdAt: now, updatedAt: now };
+      const goal = branchId || subspaceId
+        ? await createInSpace(workspace.id, user.id, branchId, subspaceId, async (session, current) => {
+            parseMilestones(req.body.milestones || [], current, branchId, subspaceId);
+            const [created] = await GoalModel.create([document], { session });
+            return created;
+          })
+        : await GoalModel.create(document);
       return res.status(201).json({ goal: goal.toObject() });
     }
     if (typeof req.body.id !== 'string' || req.body.id.length > 100 || !Number.isInteger(req.body.revision))

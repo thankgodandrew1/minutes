@@ -11,6 +11,7 @@ import {
 } from '@/lib/minutes/server';
 import { branchAccess, isHeadquarters, subspaceAccess } from '@/lib/minutes/permissions';
 import { assignableRoles } from '@/lib/minutes/roles';
+import { workspaceForMember } from '@/lib/minutes/spaces';
 import { stringField } from '@/lib/minutes/validation';
 import type { Member, Role, Workspace } from '@/lib/minutes/types';
 import {
@@ -222,10 +223,41 @@ export default async function handler(
       if (workspace.kind === 'group' && (!subspaceGrants.length || !subspaceGrants.every((grant) => subspaceAccess(member, grant.subspaceId) === 'admin')))
         throw new HttpError(403, 'You can invite people only into subspaces you administer.');
     }
-    if (workspace.members.some((m) => m.email.toLowerCase() === email))
-      throw new HttpError(409, workspace.kind === 'group' && subspaceGrants.length
-        ? 'This person is already in the group. Add them to the subspace from its people list.'
-        : 'This person is already a member.');
+    const existing = workspace.members.find((m) => m.email.toLowerCase() === email);
+    if (existing) {
+      // Already in the workspace: grant the requested space directly instead of a second invitation.
+      // A branch admin cannot see people outside their branches, so this is how they add them.
+      const levels = { member: 'viewer', secretary: 'editor', branch_admin: 'admin' } as const;
+      const level = levels[role as keyof typeof levels];
+      const grantable = !isHeadquarters(existing) && existing.userId !== member.userId &&
+        (workspace.kind === 'organization' ? branchIds.length > 0 && !!level : subspaceGrants.length > 0);
+      if (!grantable) throw new HttpError(409, 'This person is already a member.');
+      const branchGrants = workspace.kind === 'organization'
+        ? [...(existing.branchGrants || []).filter((grant) => !branchIds.includes(grant.branchId)),
+            ...branchIds.map((branchId) => ({ branchId, access: level! }))]
+        : existing.branchGrants;
+      const nextSubspaceGrants = workspace.kind === 'group'
+        ? [...(existing.subspaceGrants || []).filter((grant) => !subspaceGrants.some((next) => next.subspaceId === grant.subspaceId)),
+            ...subspaceGrants]
+        : existing.subspaceGrants;
+      const changed = await WorkspaceModel.updateOne(
+        { id: workspace.id, $and: [
+          { members: whileActorHolds(workspace, member).members },
+          { members: { $elemMatch: { userId: existing.userId, role: existing.role, branchIds: existing.branchIds } } },
+        ] },
+        { $set: workspace.kind === 'organization'
+          ? { 'members.$[target].branchGrants': branchGrants }
+          : { 'members.$[target].subspaceGrants': nextSubspaceGrants } },
+        { arrayFilters: [{ 'target.userId': existing.userId }], runValidators: true }
+      );
+      if (!changed.matchedCount) throw new HttpError(409, 'Membership changed. Reload and try again.');
+      const after = { ...existing, ...(branchGrants ? { branchGrants } : {}), ...(nextSubspaceGrants ? { subspaceGrants: nextSubspaceGrants } : {}) };
+      const visible = workspaceForMember(
+        { ...workspace, members: workspace.members.map((person) => (person.userId === existing.userId ? after : person)) },
+        member.userId
+      ).members.find((person) => person.userId === existing.userId);
+      return res.json({ added: true, member: visible || null });
+    }
     const now = new Date();
     const nowIso = now.toISOString();
     const pending = pendingInvitations(

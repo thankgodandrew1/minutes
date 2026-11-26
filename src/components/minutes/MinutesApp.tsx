@@ -15,9 +15,13 @@ import { canReadGoal, type MinutesGoal } from '@/lib/minutes/goals';
 import SpacesView from './SpacesView';
 import GoalsView from './GoalsView';
 import QuotesView, { QuoteBanner, isShowing, type QuoteItem } from './QuotesView';
-import MemoriesView, { type MemoryItem } from './MemoriesView';
+import MemoriesView, { type MemoryActions, type MemoryDocument, type MemoryItem } from './MemoriesView';
+import FavoritesView, { type FavoriteQuote } from './FavoritesView';
+import { summarizeLikes, type FavoriteEntry, type FavoriteKind, type LikeSummary } from '@/lib/minutes/favorites';
 import ProfileView from './ProfileView';
 import AttachmentsPanel from './AttachmentsPanel';
+import RecordEditor from './RecordEditor';
+import { kindOf } from '@/lib/minutes/recordKinds';
 import PrintDocument from './PrintDocument';
 import { isMedia, type AttachmentItem } from './media';
 import { accessLabels, type ViewContext } from './context';
@@ -39,6 +43,7 @@ import {
   FiBookOpen,
   FiCheck,
   FiCheckCircle,
+  FiCalendar,
   FiChevronDown,
   FiChevronRight,
   FiClock,
@@ -65,11 +70,13 @@ import {
   FiSearch,
   FiSettings,
   FiShield,
+  FiStar,
   FiUsers,
   FiX,
 } from 'react-icons/fi';
 import type { MinutesPageProps } from '@/pages';
 import {
+  ConfirmProvider,
   Dialog,
   fileSize,
   formatDate,
@@ -77,10 +84,15 @@ import {
   request,
   RequestError,
   uploadWithProgress,
+  useConfirm,
+  type ConfirmOptions,
 } from './shared';
+import { planSpaceDeletion, relocatedVisibility, SpaceError, withoutSpace, workspaceForMember, type SpaceKind } from '@/lib/minutes/spaces';
+import { hasPresetPermission } from '@/lib/minutes/roles';
 import {
   DEMO_STORAGE_KEY,
   DEMO_USER,
+  demoAttachments as sampleAttachments,
   demoInvitationsFor,
   demoState,
   type DemoAttachment,
@@ -133,6 +145,7 @@ type View =
   | 'archive'
   | 'memories'
   | 'quotes'
+  | 'favorites'
   | 'profile'
   | 'settings';
 const viewNames: Record<View, string> = {
@@ -148,6 +161,7 @@ const viewNames: Record<View, string> = {
   archive: 'Archive',
   memories: 'Memories',
   quotes: 'Quotes',
+  favorites: 'Favorites',
   profile: 'Your profile',
   settings: 'Workspace settings',
 };
@@ -178,7 +192,15 @@ function Status({ record }: { record: MinutesRecord }) {
     </div>
   );
 }
-export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
+export default function MinutesApp(props: MinutesPageProps) {
+  return (
+    <ConfirmProvider>
+      <MinutesWorkspace {...props} />
+    </ConfirmProvider>
+  );
+}
+function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
+  const confirm = useConfirm();
   const router = useRouter();
   const handledRoute = useRef(false);
   const demo = !user;
@@ -208,6 +230,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   const [uploadLimits, setUploadLimits] = useState<(UploadLimits & { availableBytes: number }) | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
+  const [queuedCaption, setQueuedCaption] = useState('');
   const [quotes, setQuotes] = useState<(QuoteItem & { workspaceId: string })[]>(
     initialDemo?.quotes.filter((quote) => quote.status === 'scheduled') || []
   );
@@ -216,7 +239,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   const [demoTaskProgress, setDemoTaskProgress] = useState<DemoTaskProgress[]>(initialDemo?.taskProgress || []);
   const [demoActorId, setDemoActorId] = useState(DEMO_USER.id);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memoryDocuments, setMemoryDocuments] = useState<MemoryDocument[]>([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
+  const [demoFavorites, setDemoFavorites] = useState<FavoriteEntry[]>(initialDemo?.favorites || []);
+  const [favoriteData, setFavoriteData] = useState<{ memories: MemoryItem[]; quotes: FavoriteQuote[] }>({ memories: [], quotes: [] });
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const pendingLikes = useRef(new Set<string>());
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState<RecordContent>(emptyContent);
   const [recordBranch, setRecordBranch] = useState('');
@@ -239,12 +267,17 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   const [inviteAccess, setInviteAccess] = useState<'viewer' | 'editor' | 'admin'>('viewer');
   const [inviteUrl, setInviteUrl] = useState('');
   const [invitations, setInvitations] = useState<InvitationSummary[]>([]);
-  const workspace = workspaces.find((w) => w.id === workspaceId);
+  const fullWorkspace = workspaces.find((w) => w.id === workspaceId);
   // In the demo, "View as" lets visitors act as anyone in the sample workspace.
-  const demoActor = demo ? workspace?.members.find((person) => person.userId === demoActorId) : undefined;
+  const demoActor = demo ? fullWorkspace?.members.find((person) => person.userId === demoActorId) : undefined;
   const identity = user || (demoActor
     ? { id: demoActor.userId, name: demoActor.name, email: demoActor.email }
     : DEMO_USER);
+  // A Lagos member sees Lagos only: no headquarters staff, no other branches, no hidden subspaces.
+  const workspace = useMemo(
+    () => (demo && fullWorkspace ? workspaceForMember(fullWorkspace, identity.id) : fullWorkspace),
+    [demo, fullWorkspace, identity.id]
+  );
   useEffect(() => {
     if (demo || !workspaceId) return;
     setQuotes([]);
@@ -284,6 +317,13 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     branchTrail(workspace?.branches || [], id)
       .map((branch) => branch.name)
       .join(' / ') || 'Unknown branch';
+  /** Where a record belongs. Branches outside your view are not named. */
+  const placeOf = (record: MinutesRecord) =>
+    record.subspaceId
+      ? workspace?.subspaces?.find((space) => space.id === record.subspaceId)?.name || 'Subspace'
+      : record.branchId
+        ? workspace?.branches.find((branch) => branch.id === record.branchId)?.name || 'Another branch'
+        : workspace?.kind === 'group' ? 'Whole group' : 'Headquarters';
   const subspaceLabel = (id: string) =>
     workspace?.subspaces?.find((space) => space.id === id)?.name || 'Subspace';
   const parentOptions = hierarchy.filter(
@@ -299,7 +339,17 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     [records, workspaceId, demo, member]
   );
   const scopedGoals = goals.filter((goal) => goal.workspaceId === workspaceId && (!demo || (!!member && canReadGoal(goal, member))));
-  const scopedQuotes = quotes.filter((quote) => quote.workspaceId === workspaceId);
+  const demoLikes = (kind: FavoriteKind, itemId: string, itemWorkspaceId: string): LikeSummary => {
+    const space = workspaces.find((entry) => entry.id === itemWorkspaceId);
+    return summarizeLikes(
+      demoFavorites.filter((entry) => entry.kind === kind && entry.itemId === itemId),
+      identity.id,
+      space ? workspaceForMember(space, identity.id).members : []
+    );
+  };
+  const scopedQuotes = quotes
+    .filter((quote) => quote.workspaceId === workspaceId)
+    .map((quote) => (demo ? { ...quote, likes: demoLikes('quote', quote.id, quote.workspaceId) } : quote));
   const showingQuote = scopedQuotes.find((quote) => isShowing(quote));
   const active = scoped.filter((r) => r.publication !== 'archived');
   const pending = active.filter((r) => r.approval === 'pending');
@@ -327,6 +377,62 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     // Demo progress is read once per record; later toggles update both lists together.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo, selectedId, workspaceId]);
+  const isHQ = !!member && isHeadquarters(member);
+  const personal = workspace?.kind === 'personal';
+  const canWriteAnywhere = !!member && !!workspace && (isHQ ||
+    workspace.branches.some((branch) => canCreate(member, branch.id)) ||
+    (workspace.subspaces || []).some((space) => canCreate(member, null, space.id)));
+  const isReviewer = !!member && !personal && hasPresetPermission(member.role, 'review_record');
+  const adminOf = (kind: SpaceKind, id: string) =>
+    !!member && (kind === 'branch' ? branchAccess(member, id) : subspaceAccess(member, id)) === 'admin';
+  const hasSpaces = workspace?.kind === 'organization'
+    ? isHQ || workspace.branches.length > 0
+    : workspace?.kind === 'group' ? isHQ || (workspace.subspaces || []).length > 0 : false;
+  const allowedViews = new Set<View>([
+    'overview', 'records', 'memories', 'quotes', 'favorites', 'actions', 'goals', 'settings', 'profile',
+    ...(canWriteAnywhere || scoped.some((r) => r.authorId === identity.id && r.publication === 'draft') ? (['drafts'] as View[]) : []),
+    ...(isReviewer ? (['approvals'] as View[]) : []),
+    ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
+    ...(workspace?.kind === 'group' && hasSpaces ? (['subspaces'] as View[]) : []),
+    ...(workspace && !personal ? (['members'] as View[]) : []),
+    ...(isHQ || scoped.some((r) => r.publication === 'archived') ? (['archive'] as View[]) : []),
+  ]);
+  const allowedKey = Array.from(allowedViews).join(',');
+  const reviewerNoun = workspace?.kind === 'group' ? 'the group administrators' : 'headquarters';
+  const attention = ((): { eyebrow: string; title: string; text: string; items: MinutesRecord[]; link: { label: string; view: View; filter?: string } } | null => {
+    if (!member || !workspace) return null;
+    if (personal) {
+      const drafts = active.filter((r) => r.approval !== 'approved');
+      return { eyebrow: 'YOUR DRAFTS', title: drafts.length ? 'Ready to finish?' : 'All finished.',
+        text: drafts.length ? `${drafts.length} ${drafts.length === 1 ? 'draft is' : 'drafts are'} not finalized yet.` : 'Every record here is finalized.',
+        items: drafts, link: { label: 'View my drafts', view: 'drafts' } };
+    }
+    if (isReviewer)
+      return { eyebrow: 'NEEDS YOUR ATTENTION', title: pending.length ? 'A decision starts here.' : 'All caught up.',
+        text: pending.length ? `${pending.length} ${pending.length === 1 ? 'record is' : 'records are'} waiting for your review.` : 'No records are waiting for review.',
+        items: pending, link: { label: 'View review queue', view: 'approvals' } };
+    const publishable = active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish'));
+    if (publishable.length)
+      return { eyebrow: 'READY TO PUBLISH', title: 'Approved and waiting for you.',
+        text: `${publishable.length} approved ${publishable.length === 1 ? 'record is' : 'records are'} ready to publish.`,
+        items: publishable, link: { label: 'View records', view: 'records' } };
+    const toFix = active.filter((r) => r.authorId === identity.id && r.approval === 'changes_requested');
+    if (toFix.length)
+      return { eyebrow: 'CHANGES REQUESTED', title: 'Feedback is waiting.',
+        text: `${toFix.length} of your drafts ${toFix.length === 1 ? 'needs' : 'need'} changes before review.`,
+        items: toFix, link: { label: 'View my drafts', view: 'drafts' } };
+    const inReview = active.filter((r) => r.approval === 'pending');
+    if (canWriteAnywhere && inReview.length)
+      return { eyebrow: 'IN REVIEW', title: 'With the reviewers.',
+        text: `${inReview.length} ${inReview.length === 1 ? 'record is' : 'records are'} waiting for ${reviewerNoun}.`,
+        items: inReview, link: { label: 'View records', view: 'records', filter: 'review' } };
+    const mine = active.flatMap((record) => record.actions
+      .filter((item) => !item.done && item.assigneeIds?.includes(identity.id))
+      .map((item) => ({ ...item, record })));
+    return { eyebrow: 'ASSIGNED TO YOU', title: mine.length ? 'Your next steps.' : 'All caught up.',
+      text: mine.length ? `${mine.length} open ${mine.length === 1 ? 'action item is' : 'action items are'} assigned to you.` : 'Nothing is waiting on you right now.',
+      items: mine.map((task) => task.record), link: { label: 'View action items', view: 'actions' } };
+  })();
   const tasks = active.flatMap((r) =>
     r.actions.map((a) => ({ ...a, record: r }))
   );
@@ -360,8 +466,21 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       setWorkspaceId(router.query.workspaceId);
       if (typeof router.query.recordId === 'string')
         setPendingRecord({ workspaceId: router.query.workspaceId, recordId: router.query.recordId });
+      // After accepting an invitation, say plainly what the person can now reach.
+      const joined = workspaces.find((space) => space.id === router.query.workspaceId);
+      const me = joined && membership(joined, identity.id);
+      if (router.query.joined && joined && me) {
+        const role = joined.kind === 'group' && me.role === 'head_admin' ? 'Group administrator' : roleLabels[me.role];
+        const spaces = isHeadquarters(me) ? [] : [
+          ...joined.branches.filter((branch) => branchAccess(me, branch.id))
+            .map((branch) => `${branch.name} (${accessLabels[branchAccess(me, branch.id)!].toLowerCase()})`),
+          ...(joined.subspaces || []).filter((space) => subspaceAccess(me, space.id))
+            .map((space) => `${space.name} (${accessLabels[subspaceAccess(me, space.id)!].toLowerCase()})`),
+        ];
+        setNotice(`Welcome to ${joined.name}. You joined as ${role}${spaces.length ? ` with access to ${spaces.join(', ')}` : ''}.`);
+      }
     }
-  }, [router.isReady, router.query, loading, workspaces, demo, ready]);
+  }, [router.isReady, router.query, loading, workspaces, demo, ready, identity.id]);
   // Opens a record once its workspace's records have loaded (used by Memories and deep links).
   useEffect(() => {
     if (!pendingRecord || pendingRecord.workspaceId !== workspaceId) return;
@@ -385,8 +504,17 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
           setWorkspaceId(parsed.workspaces[0].id);
           if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
           if (Array.isArray(parsed.quotes)) setQuotes(parsed.quotes.filter((quote) => quote.status !== 'cancelled'));
-          if (Array.isArray(parsed.attachments)) setDemoAttachments(parsed.attachments);
+          if (Array.isArray(parsed.attachments)) {
+            // Sample files added in later versions join a saved demo (the demo cannot delete files).
+            const stored = parsed.attachments;
+            const records = parsed.records;
+            setDemoAttachments([
+              ...stored,
+              ...sampleAttachments().filter((sample) => !stored.some((entry) => entry.id === sample.id) && records.some((record) => record.id === sample.recordId)),
+            ]);
+          }
           if (Array.isArray(parsed.taskProgress)) setDemoTaskProgress(parsed.taskProgress);
+          if (Array.isArray(parsed.favorites)) setDemoFavorites(parsed.favorites);
         }
       }
       // Earlier demo formats are replaced by the richer sample.
@@ -409,6 +537,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         quotes: quotes.map((quote) => ({ ...quote, status: 'scheduled' })),
         attachments: demoAttachments,
         taskProgress: demoTaskProgress,
+        favorites: demoFavorites,
       };
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -416,12 +545,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         'Your browser could not save these changes. Export important records before closing this tab.'
       );
     }
-  }, [demo, ready, workspaces, records, goals, quotes, demoAttachments, demoTaskProgress]);
+  }, [demo, ready, workspaces, records, goals, quotes, demoAttachments, demoTaskProgress, demoFavorites]);
   // A demo persona only exists in its own workspace; fall back to the owner elsewhere.
   useEffect(() => {
-    if (demo && workspace && !workspace.members.some((person) => person.userId === demoActorId))
+    if (demo && fullWorkspace && !fullWorkspace.members.some((person) => person.userId === demoActorId))
       setDemoActorId(DEMO_USER.id);
-  }, [demo, workspace, demoActorId]);
+  }, [demo, fullWorkspace, demoActorId]);
   useEffect(() => {
     if (demo) return;
     let cancelled = false;
@@ -495,9 +624,23 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     let cancelled = false;
     setMemoriesLoading(true);
     request('media')
-      .then((data) => { if (!cancelled) setMemories(data.media || []); })
+      .then((data) => {
+        if (cancelled) return;
+        setMemories(data.media || []);
+        setMemoryDocuments(data.documents || []);
+      })
       .catch((e) => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setMemoriesLoading(false); });
+    return () => { cancelled = true; };
+  }, [demo, view]);
+  useEffect(() => {
+    if (demo || view !== 'favorites') return;
+    let cancelled = false;
+    setFavoritesLoading(true);
+    request('favorites')
+      .then((data) => { if (!cancelled) setFavoriteData({ memories: data.memories || [], quotes: data.quotes || [] }); })
+      .catch((e) => { if (!cancelled) setError(e.message); })
+      .finally(() => { if (!cancelled) setFavoritesLoading(false); });
     return () => { cancelled = true; };
   }, [demo, view]);
   const demoMemories: MemoryItem[] = demo
@@ -507,9 +650,21 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         const person = space && membership(space, identity.id);
         if (!space || !record || !person || !canRead(record, person)) return [];
         return [{ id: item.id, workspaceId: space.id, workspaceName: space.name, recordId: record.id, recordTitle: record.title,
-          recordDate: record.date, filename: item.filename, mime: item.mime, caption: item.caption, src: item.src }];
+          recordDate: record.date, filename: item.filename, mime: item.mime, caption: item.caption, src: item.src,
+          createdAt: item.createdAt, likes: demoLikes('memory', item.id, item.workspaceId), canEditCaption: canAttach(record, person) }];
       }).sort((a, b) => b.recordDate.localeCompare(a.recordDate))
     : [];
+  // Documents ride along with their record's album (same rule as the server: only records shown in Memories).
+  const demoMemoryDocuments: MemoryDocument[] = demo
+    ? demoAttachments
+        .filter((item) => !isMedia(item.mime) && demoMemories.some((memory) => memory.workspaceId === item.workspaceId && memory.recordId === item.recordId))
+        .map(({ id, workspaceId, recordId, filename, mime, size, createdAt, src }) => ({ id, workspaceId, recordId, filename, mime, size, createdAt, src }))
+    : [];
+  useEffect(() => {
+    if (workspace && !allowedViews.has(view)) setView('overview');
+    // allowedKey stands for allowedViews, which is rebuilt each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace, allowedKey, view]);
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => setNotice(''), 5000);
@@ -528,7 +683,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       if (filter === 'drafts' && r.publication !== 'draft') return false;
       if (filter === 'review' && r.approval !== 'pending') return false;
       return (
-        (branchFilter === 'all' || r.branchId === branchFilter) &&
+        (branchFilter === 'all' || r.branchId === branchFilter || r.subspaceId === branchFilter) &&
         `${r.title} ${r.authorName} ${r.discussion}`
           .toLowerCase()
           .includes(query.toLowerCase())
@@ -548,7 +703,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     navigate('overview');
     setSelectedId(null);
   }
-  function openCreate(spaceId?: string) {
+  function openCreate(spaceId?: string, type: RecordContent['type'] = 'meeting') {
     if (!workspace) {
       setModal('workspace');
       return;
@@ -564,7 +719,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       );
       return;
     }
-    setContent(emptyContent());
+    setContent({ ...emptyContent(), type });
     setRecordBranch(
       member && !isHeadquarters(member) ? workspace.branches.find((branch) => canCreate(member, branch.id))?.id || '' : ''
     );
@@ -580,6 +735,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       setRecordBranch('');
     }
     setQueuedFiles([]);
+    setQueuedCaption('');
     setEditing(false);
     setModal('create');
     setError('');
@@ -592,6 +748,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   }
   const closeDialog = useCallback(() => {
     setQueuedFiles([]);
+    setQueuedCaption('');
     setModal(null);
     setSelectedId(null);
     setEditing(false);
@@ -636,6 +793,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   async function saveMember(event: FormEvent) {
     event.preventDefault();
     if (!workspace || !member) return;
+    const person = workspace.members.find((item) => item.userId === managedMemberId);
+    if (person && !(await confirm({
+      title: `Update ${person.name}'s access?`,
+      message: `${roleName(assignedRole)}${assignedBranches.length ? ` in ${assignedBranches.map(branchLabel).join(', ')}` : ''}. The change applies immediately.`,
+      confirmLabel: 'Update access',
+    }))) return;
     await run(async () => {
       const target = workspace.members.find(
         (item) => item.userId === managedMemberId
@@ -724,7 +887,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     uploadLimits ? formatMegabytes(uploadLimits.videoBytes) : demo ? '50 MB in the demo' : '150 MB'
   }.`;
   /** Uploads files to a saved record. Runs inside an existing operation (no busy guard). */
-  async function uploadInto(record: MinutesRecord, files: File[], share: boolean) {
+  async function uploadInto(record: MinutesRecord, files: File[], share: boolean, caption = '') {
     for (const file of files) {
       if (!allowedTypes.includes(file.type))
         throw new Error(`${file.name}: choose an image, MP4/MOV/WebM video, PDF, text or Word file.`);
@@ -738,6 +901,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         setDemoAttachments((all) => [...all, {
           id, recordId: record.id, workspaceId: record.workspaceId, filename: file.name, mime: file.type,
           size: file.size, createdAt: new Date().toISOString(), shareInMemories: shareThis,
+          caption: isMedia(file.type) ? caption.trim().slice(0, 200) : '',
         }]);
         continue;
       }
@@ -755,7 +919,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       setUploadProgress(0);
       try {
         const { status, data } = await uploadWithProgress(
-          `/api/attachments?workspaceId=${encodeURIComponent(record.workspaceId)}&recordId=${encodeURIComponent(record.id)}&shareInMemories=${shareThis}`,
+          `/api/attachments?workspaceId=${encodeURIComponent(record.workspaceId)}&recordId=${encodeURIComponent(record.id)}&shareInMemories=${shareThis}${caption.trim() && isMedia(file.type) ? `&caption=${encodeURIComponent(caption.trim())}` : ''}`,
           form, setUploadProgress);
         if (status === 408)
           throw new Error('The upload took longer than the server allows (about 5 minutes). Try a shorter video or a faster connection.');
@@ -768,12 +932,87 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       }
     }
   }
-  function uploadFiles(record: MinutesRecord, files: File[], share: boolean) {
-    run(async () => {
-      await uploadInto(record, files, share);
+  async function uploadFiles(record: MinutesRecord, files: File[], share: boolean, caption = ''): Promise<boolean> {
+    const sharing = share && files.some((file) => isMedia(file.type));
+    if (!(await confirm({
+      title: files.length === 1 ? `Attach “${files[0].name}”?` : `Attach ${files.length} files?`,
+      message: `${files.length === 1 ? 'It' : 'They'} will be added to “${record.title}”.${sharing ? ' Photos and videos also appear in Memories for everyone who can read this record.' : ''}`,
+      confirmLabel: 'Attach',
+    }))) return false;
+    let done = false;
+    await run(async () => {
+      await uploadInto(record, files, share, caption);
+      done = true;
       setNotice(files.length === 1 ? `${files[0].name} attached.` : `${files.length} files attached.`);
     });
+    return done;
   }
+  /**
+   * Hearts respond instantly: no prompt, no toast. The heart itself shows the change and
+   * clicking again undoes it. A refused request puts the previous state back.
+   */
+  async function toggleFavorite(kind: FavoriteKind, item: { id: string; workspaceId: string; likes?: LikeSummary }) {
+    if (pendingLikes.current.has(item.id)) return;
+    const adding = !item.likes?.liked;
+    if (demo) {
+      setDemoFavorites((all) => {
+        const others = all.filter((entry) => !(entry.kind === kind && entry.itemId === item.id && entry.userId === identity.id));
+        return adding ? [...others, { kind, itemId: item.id, userId: identity.id, workspaceId: item.workspaceId }] : others;
+      });
+      return;
+    }
+    const previous: LikeSummary = item.likes || { count: 0, liked: false, names: [], others: 0 };
+    const apply = (likes: LikeSummary, keepInFavorites: boolean) => {
+      if (kind === 'memory') setMemories((all) => all.map((entry) => (entry.id === item.id ? { ...entry, likes } : entry)));
+      else setQuotes((all) => all.map((entry) => (entry.id === item.id ? { ...entry, likes } : entry)));
+      setFavoriteData((data) => kind === 'memory'
+        ? { ...data, memories: keepInFavorites ? data.memories.map((entry) => (entry.id === item.id ? { ...entry, likes } : entry)) : data.memories.filter((entry) => entry.id !== item.id) }
+        : { ...data, quotes: keepInFavorites ? data.quotes.map((entry) => (entry.id === item.id ? { ...entry, likes } : entry)) : data.quotes.filter((entry) => entry.id !== item.id) });
+    };
+    const removedFromFavorites = kind === 'memory'
+      ? favoriteData.memories.find((entry) => entry.id === item.id)
+      : favoriteData.quotes.find((entry) => entry.id === item.id);
+    pendingLikes.current.add(item.id);
+    apply({ ...previous, liked: adding, count: Math.max(0, previous.count + (adding ? 1 : -1)) }, adding);
+    try {
+      const result = await request('favorites', 'POST', { workspaceId: item.workspaceId, kind, itemId: item.id, favorite: adding });
+      apply(result.likes, adding);
+    } catch (likeError) {
+      apply(previous, true);
+      if (!adding && removedFromFavorites)
+        setFavoriteData((data) => kind === 'memory'
+          ? { ...data, memories: data.memories.some((entry) => entry.id === item.id) ? data.memories : [removedFromFavorites as MemoryItem, ...data.memories] }
+          : { ...data, quotes: data.quotes.some((entry) => entry.id === item.id) ? data.quotes : [removedFromFavorites as FavoriteQuote, ...data.quotes] });
+      setError(likeError instanceof Error ? likeError.message : 'That like could not be saved.');
+    } finally {
+      pendingLikes.current.delete(item.id);
+    }
+  }
+  /** Captions are edited by anyone who may attach files to the record. */
+  async function saveCaption(item: MemoryItem, caption: string): Promise<boolean> {
+    const next = caption.trim();
+    let saved = false;
+    await run(async () => {
+      if (demo) {
+        setDemoAttachments((all) => all.map((entry) => (entry.id === item.id ? { ...entry, caption: next } : entry)));
+      } else {
+        const result = await request('attachments', 'PATCH', { workspaceId: item.workspaceId, id: item.id, caption: next });
+        const stored: string = result.attachment.caption;
+        setMemories((all) => all.map((entry) => (entry.id === item.id ? { ...entry, caption: stored } : entry)));
+        setFavoriteData((data) => ({ ...data, memories: data.memories.map((entry) => (entry.id === item.id ? { ...entry, caption: stored } : entry)) }));
+        setAttachments((all) => all.map((entry) => (entry.id === item.id ? { ...entry, caption: stored } : entry)));
+      }
+      saved = true;
+      setNotice(next ? 'Caption saved.' : 'Caption removed.');
+    });
+    return saved;
+  }
+  const memoryActions: MemoryActions = {
+    onOpenRecord: (targetWorkspaceId, recordId) => openRecordIn(targetWorkspaceId, recordId),
+    onToggleLike: (item) => toggleFavorite('memory', item),
+    onSaveCaption: saveCaption,
+    busy,
+  };
   /** Memories and the profile can open a record in another workspace. */
   function openRecordIn(targetWorkspaceId: string, recordId: string) {
     if (targetWorkspaceId !== workspaceId) {
@@ -783,7 +1022,94 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     setView('overview');
     setPendingRecord({ workspaceId: targetWorkspaceId, recordId });
   }
+  async function reloadWorkspaceData() {
+    const [spaces, list, goalList] = await Promise.all([
+      request('workspaces'),
+      request(`records?workspaceId=${encodeURIComponent(workspaceId)}`),
+      request(`goals?workspaceId=${encodeURIComponent(workspaceId)}`),
+    ]);
+    setWorkspaces(spaces.workspaces);
+    setRecords(list.records);
+    setGoals(goalList.goals || []);
+  }
+  /**
+   * Deletes a branch or subspace after the two-step confirmation in its panel. Records and goals
+   * move to the chosen destination (never deleted); everyone's access to the space is removed.
+   */
+  async function deleteSpace(kind: SpaceKind, id: string, destination: string | null, confirmName: string): Promise<boolean> {
+    if (!fullWorkspace) return false;
+    const spaces = kind === 'branch' ? fullWorkspace.branches : fullWorkspace.subspaces || [];
+    const destinationName = destination
+      ? spaces.find((item) => item.id === destination)?.name || 'another space'
+      : kind === 'branch' ? 'headquarters' : 'the whole group';
+    let completed = false;
+    await run(async () => {
+      if (demo) {
+        let plan: ReturnType<typeof planSpaceDeletion>;
+        try {
+          plan = planSpaceDeletion(fullWorkspace, kind, id, destination, confirmName);
+        } catch (planError) {
+          throw new Error(planError instanceof SpaceError ? planError.message : 'This space cannot be deleted.');
+        }
+        const field = kind === 'branch' ? 'branchId' : 'subspaceId';
+        const now = new Date().toISOString();
+        setRecords((all) => all.map((record) => {
+          if (record.workspaceId !== fullWorkspace.id || record[field] !== id) return record;
+          const next: MinutesRecord = {
+            ...record,
+            [field]: destination,
+            visibility: relocatedVisibility(record.visibility, kind, destination),
+            updatedAt: now,
+            revision: record.revision + 1,
+            history: [...record.history],
+          };
+          next.history.push(historyEvent(next, identity, `Moved to ${destinationName} when ${plan.space.name} was deleted`, now));
+          return next;
+        }));
+        setGoals((all) => all.map((goal) =>
+          goal.workspaceId !== fullWorkspace.id || goal[field] !== id ? goal : {
+            ...goal,
+            [field]: destination,
+            visibility: relocatedVisibility(goal.visibility, kind, destination),
+            revision: goal.revision + 1,
+          }));
+        setWorkspaces((all) => all.map((item) => item.id !== fullWorkspace.id ? item : {
+          ...item,
+          ...(kind === 'branch'
+            ? { branches: item.branches.filter((branch) => branch.id !== id), branchRevision: (item.branchRevision || 0) + 1 }
+            : { subspaces: (item.subspaces || []).filter((space) => space.id !== id), subspaceRevision: (item.subspaceRevision || 0) + 1 }),
+          members: item.members.map((person) => withoutSpace(person, kind, id)),
+        }));
+      } else {
+        await request(kind === 'branch' ? 'branches' : 'subspaces', 'DELETE', {
+          workspaceId,
+          id,
+          moveTo: destination,
+          confirmName,
+          ...(kind === 'branch'
+            ? { branchRevision: fullWorkspace.branchRevision || 0 }
+            : { subspaceRevision: fullWorkspace.subspaceRevision || 0 }),
+        });
+        await reloadWorkspaceData();
+      }
+      setInvitations((all) => all.filter((invitation) => kind === 'branch'
+        ? !invitation.branchIds.includes(id)
+        : !invitation.subspaceGrants?.some((grant) => grant.subspaceId === id)));
+      if (branchFilter === id) setBranchFilter('all');
+      setNotice(kind === 'branch'
+        ? `Branch deleted. Its records and goals are kept in ${destinationName} as private.`
+        : `Subspace deleted. Its records are kept and now belong to ${destinationName}.`);
+      completed = true;
+    });
+    return completed;
+  }
   async function resetDemo() {
+    if (!(await confirm({
+      title: 'Reset the demo?',
+      message: 'Every change you made in the demo, including uploaded files, is erased and the sample comes back.',
+      confirmLabel: 'Reset the demo',
+      danger: true,
+    }))) return;
     const fresh = demoState();
     setWorkspaces(fresh.workspaces);
     setRecords(fresh.records);
@@ -791,6 +1117,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     setQuotes(fresh.quotes);
     setDemoAttachments(fresh.attachments);
     setDemoTaskProgress(fresh.taskProgress);
+    setDemoFavorites(fresh.favorites);
     setDemoActorId(DEMO_USER.id);
     await clearDemoFiles().catch(() => {});
     switchWorkspace('demo-org');
@@ -802,6 +1129,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         identity,
         workspace,
         member,
+        allMembers: fullWorkspace?.members || workspace.members,
         busy,
         run,
         notify: setNotice,
@@ -811,6 +1139,18 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   async function saveRecord(event: FormEvent) {
     event.preventDefault();
     if (!workspace || !member) return;
+    if (!content.title.trim()) {
+      setError('Add a title before saving.');
+      return;
+    }
+    const where = recordSubspace ? subspaceLabel(recordSubspace)
+      : recordBranch ? branchLabel(recordBranch)
+        : personal ? 'your personal space' : workspace.kind === 'group' ? 'the whole group' : 'headquarters';
+    if (!(await confirm({
+      title: editing ? 'Save your changes?' : 'Save this draft?',
+      message: `${editing ? 'The draft is updated.' : `A new draft is created in ${where}.`} It stays restricted until it is ${personal ? 'finalized' : 'approved and published'}.${queuedFiles.length ? ` ${queuedFiles.length} attached ${queuedFiles.length === 1 ? 'file is' : 'files are'} uploaded with it.` : ''}`,
+      confirmLabel: 'Save draft',
+    }))) return;
     await run(async () => {
       if (!content.title.trim()) throw new Error('Add a title before saving.');
       let record: MinutesRecord;
@@ -879,10 +1219,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       setPublishVisibility(record.visibility);
       // Files chosen in the editor are attached once the record exists.
       const files = queuedFiles;
+      const caption = queuedCaption;
       setQueuedFiles([]);
+      setQueuedCaption('');
       if (files.length) {
         try {
-          await uploadInto(record, files, true);
+          await uploadInto(record, files, true, caption);
         } catch (uploadError) {
           throw new Error(`Your draft was saved, but a file was not attached: ${uploadError instanceof Error ? uploadError.message : 'upload failed'}`);
         }
@@ -890,65 +1232,124 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
       setNotice(files.length ? `Draft saved with ${files.length} ${files.length === 1 ? 'file' : 'files'}.` : 'Your draft has been saved.');
     });
   }
+  /** Audience names that fit the workspace: no "workspace" or "everyone" in a personal space. */
+  const audienceLabel = (visibility: Visibility) =>
+    visibility === 'workspace'
+      ? workspace?.kind === 'group' ? 'Whole group' : 'Whole organization'
+      : visibility === 'private' && personal ? 'Only me' : visibilityLabels[visibility];
+  const audienceText = (visibility: Visibility, record: MinutesRecord) =>
+    visibility === 'public' ? 'anyone with the link, including people without an account'
+      : visibility === 'workspace' ? `everyone in ${workspace?.name}`
+        : visibility === 'branch' ? `the people in ${record.branchId ? branchLabel(record.branchId) : 'its branch'}`
+          : visibility === 'subspace' ? `the people in ${record.subspaceId ? subspaceLabel(record.subspaceId) : 'its subspace'}`
+            : personal ? 'only you' : 'its author and the administrators';
+  const roleName = (role: Role) =>
+    workspace?.kind === 'group' && role === 'head_admin' ? 'Group administrator' : roleLabels[role];
+  function actionPrompt(action: RecordAction, record: MinutesRecord): ConfirmOptions {
+    const name = `“${record.title}”`;
+    const reviewer = workspace?.kind === 'group' ? 'the group administrators' : 'headquarters';
+    switch (action) {
+      case 'submit':
+        return { title: `Submit ${name} for review?`, message: `It goes to ${reviewer}. You cannot edit it while it is being reviewed.`, confirmLabel: 'Submit for review' };
+      case 'approve':
+        return { title: `Approve ${name}?`, message: 'Its content will be locked for good. Approving does not publish it.', confirmLabel: 'Approve' };
+      case 'request_changes':
+        return { title: 'Send it back for changes?', message: 'The author sees your feedback and can edit the draft again.', confirmLabel: 'Request changes' };
+      case 'publish':
+        return { title: `Publish ${name}?`, message: `It becomes readable by ${audienceText(record.visibility, record)}.`, confirmLabel: 'Publish' };
+      case 'unpublish':
+        return { title: `Unpublish ${name}?`, message: 'Readers lose access straight away. It stays approved and can be published again.', confirmLabel: 'Unpublish', danger: true };
+      case 'archive':
+        return { title: `Archive ${name}?`, message: 'It leaves the active lists and any public page stops working. Archived records cannot be published again.', confirmLabel: 'Archive', danger: true };
+      case 'set_visibility':
+        return {
+          title: `Change the audience to ${audienceLabel(publishVisibility)}?`,
+          message: record.publication === 'published'
+            ? `This takes effect immediately: ${audienceText(publishVisibility, record)} will be able to read it.`
+            : 'This does not approve or publish it.',
+          confirmLabel: 'Change audience',
+        };
+      default:
+        return { title: 'Save your changes?', confirmLabel: 'Save' };
+    }
+  }
+  /** One workflow step, through the API or, in the demo, with the same rules applied locally. */
+  async function applyAction(record: MinutesRecord, action: RecordAction): Promise<MinutesRecord> {
+    if (!member || !canAct(record, member, action))
+      throw new Error('You cannot perform this action.');
+    if (!demo)
+      return (
+        await request('records', 'PATCH', {
+          workspaceId,
+          id: record.id,
+          action,
+          revision: record.revision,
+          ...(action === 'set_visibility' ? { visibility: publishVisibility } : {}),
+          ...(action === 'request_changes' ? { note: reviewFeedback } : {}),
+        }).catch((e) => reloadAfterConflict(e, record.id))
+      ).record;
+    const now = new Date().toISOString();
+    const changes = workflowChanges(record, member, action, {
+      visibility: action === 'set_visibility' ? publishVisibility : undefined,
+      note: reviewFeedback,
+    });
+    const next: MinutesRecord = {
+      ...record,
+      ...changes,
+      updatedAt: now,
+      revision: record.revision + 1,
+      history: [...record.history],
+    };
+    next.history.push(
+      historyEvent(next, identity, action, now, action === 'request_changes' ? changes.reviewNote : undefined)
+    );
+    return next;
+  }
   async function recordAction(action: RecordAction) {
     if (!selected || !member) return;
+    if (!(await confirm(actionPrompt(action, selected)))) return;
     await run(async () => {
-      if (!canAct(selected, member, action))
-        throw new Error('You cannot perform this action.');
-      let record: MinutesRecord;
-      if (!demo)
-        record = (
-          await request('records', 'PATCH', {
-            workspaceId,
-            id: selected.id,
-            action,
-            revision: selected.revision,
-            ...(action === 'set_visibility'
-              ? { visibility: publishVisibility }
-              : {}),
-            ...(action === 'request_changes' ? { note: reviewFeedback } : {}),
-          }).catch((e) => reloadAfterConflict(e, selected.id))
-        ).record;
-      else {
-        const now = new Date().toISOString();
-        const changes = workflowChanges(selected, member, action, {
-          visibility:
-            action === 'set_visibility' ? publishVisibility : undefined,
-          note: reviewFeedback,
-        });
-        record = {
-          ...selected,
-          ...changes,
-          updatedAt: now,
-          revision: selected.revision + 1,
-          history: [...selected.history],
-        };
-        record.history.push(
-          historyEvent(
-            record,
-            identity,
-            action,
-            now,
-            action === 'request_changes' ? changes.reviewNote : undefined
-          )
-        );
-      }
+      const record = await applyAction(selected, action);
       setRecords((all) => all.map((r) => (r.id === record.id ? record : r)));
       setPublishVisibility(record.visibility);
       setReviewFeedback('');
       setNotice(
         action === 'submit'
-          ? 'Sent to headquarters for review.'
+          ? `Sent to ${workspace?.kind === 'group' ? 'the group administrators' : 'headquarters'} for review.`
           : action === 'publish'
-            ? `Published · ${visibilityLabels[record.visibility]}`
+            ? `Published · ${audienceLabel(record.visibility)}`
             : action === 'set_visibility'
               ? 'Audience updated. Approval and publication are unchanged.'
               : 'Record updated.'
       );
     });
   }
+  /** A personal space has no reviewer: finalizing submits and approves in one step, locking the content. */
+  async function finalizeRecord() {
+    if (!selected || !member) return;
+    if (!(await confirm({
+      title: `Finalize “${selected.title}”?`,
+      message: 'Its content will be locked for good. You can still publish it or change who can see it.',
+      confirmLabel: 'Finalize',
+    }))) return;
+    await run(async () => {
+      const submitted = await applyAction(selected, 'submit');
+      const record = await applyAction(submitted, 'approve');
+      setRecords((all) => all.map((r) => (r.id === record.id ? record : r)));
+      setNotice('Finalized. Its content is now locked.');
+    });
+  }
   async function createWorkspace(event: FormEvent) {
     event.preventDefault();
+    if (!(await confirm({
+      title: `Create “${newName.trim()}”?`,
+      message: kind === 'organization'
+        ? 'An organization with headquarters and branches. You will be its owner.'
+        : kind === 'group'
+          ? 'A family or group workspace with optional private subspaces. You will be its owner.'
+          : 'A private space that only you can see.',
+      confirmLabel: 'Create workspace',
+    }))) return;
     await run(async () => {
       const created: Workspace = demo
         ? {
@@ -978,6 +1379,11 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   async function createBranch(event: FormEvent) {
     event.preventDefault();
     if (!workspace) return;
+    if (!(await confirm({
+      title: editingBranchId ? `Save changes to ${newName.trim()}?` : `Add the branch “${newName.trim()}”?`,
+      message: `${parentBranch ? `It sits under ${branchLabel(parentBranch)}.` : 'It reports directly to headquarters.'}${editingBranchId ? ' Access and records stay the same.' : ' Nobody can see it until you add people to it.'}`,
+      confirmLabel: editingBranchId ? 'Save branch' : 'Add branch',
+    }))) return;
     await run(async () => {
       const proposed = validateBranchChange(workspace.branches, {
         id: editingBranchId || crypto.randomUUID(),
@@ -1025,6 +1431,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
   }
   async function createInvite(event: FormEvent) {
     event.preventDefault();
+    const place = !inviteBranch ? '' : workspace?.kind === 'group' ? subspaceLabel(inviteBranch) : branchLabel(inviteBranch);
+    if (!(await confirm({
+      title: `Invite ${inviteEmail.trim()}?`,
+      message: `${roleName(inviteRole as Role)}${place ? ` in ${place}` : ''}. ${demo ? 'In the demo they join straight away.' : 'They get a private link that works once and expires in 7 days.'}`,
+      confirmLabel: 'Invite',
+    }))) return;
     await run(async () => {
       // In groups, the second choice is a subspace; in organizations, a branch.
       const subspaceGrants = workspace?.kind === 'group' && inviteBranch
@@ -1054,6 +1466,19 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         branchIds,
         ...(subspaceGrants.length ? { subspaceGrants } : {}),
       });
+      if (result.added) {
+        const joined: Member | null = result.member;
+        if (joined)
+          setWorkspaces((all) => all.map((space) => space.id !== workspaceId ? space : {
+            ...space,
+            members: space.members.some((person) => person.userId === joined.userId)
+              ? space.members.map((person) => (person.userId === joined.userId ? joined : person))
+              : [...space.members, joined],
+          }));
+        setModal(null);
+        setNotice(`${joined?.name || inviteEmail} already belonged to this workspace and now has that access.`);
+        return;
+      }
       setInviteUrl(result.url);
       // Reissuing replaces the person's earlier link on the server, so mirror that here.
       const created: InvitationSummary = result.invitation;
@@ -1064,8 +1489,14 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     });
   }
   async function revokeInvitation(invitation: InvitationSummary) {
+    if (!(await confirm({
+      title: `Revoke the invitation for ${invitation.email}?`,
+      message: 'The link stops working immediately. You can invite them again later.',
+      confirmLabel: 'Revoke',
+      danger: true,
+    }))) return;
     await run(async () => {
-      await request('invitations', 'POST', {
+      if (!demo) await request('invitations', 'POST', {
         workspaceId,
         action: 'revoke',
         invitationId: invitation.id,
@@ -1077,7 +1508,27 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     });
   }
   function exportRecord(record: MinutesRecord) {
-    const markdown = `# ${record.title}\n\n${formatDate(record.date, true)} · ${record.venue}\n\nApproval: ${approvalLabels[record.approval]} | Publication: ${publicationLabels[record.publication]} | Visibility: ${visibilityLabels[record.visibility]}\n\n## Attendees\n${record.attendees}\n\n## Agenda\n${record.agenda}\n\n## Discussion\n${record.discussion}\n\n## Decisions\n${record.decisions}\n\n## Action items\n${record.actions.map((a) => `- [${a.done ? 'x' : ' '}] ${a.title} — ${a.assignee} (${a.dueDate || 'No due date'})`).join('\n')}\n\nNext meeting: ${record.nextMeeting || 'Not scheduled'}\n`;
+    const kind = kindOf(record.type);
+    const section = (label: string, text: string) => (text.trim() ? ['## ' + label, text, ''] : []);
+    const order = record.type === 'event'
+      ? (['discussion', 'decisions', 'agenda'] as const)
+      : (['agenda', 'discussion', 'decisions'] as const);
+    const lines = [
+      '# ' + record.title,
+      '',
+      kind.noun + ' · ' + formatDate(record.date, true) + (record.venue ? ' · ' + record.venue : ''),
+      '',
+      'Approval: ' + approvalLabels[record.approval] + ' | Publication: ' + publicationLabels[record.publication] + ' | Visibility: ' + visibilityLabels[record.visibility],
+      '',
+      ...(record.chairperson ? [kind.chairperson + ': ' + record.chairperson, ''] : []),
+      ...section(kind.attendees, record.attendees),
+      ...order.flatMap((field) => section(kind[field], record[field])),
+      ...(record.actions.length
+        ? ['## ' + kind.actions, ...record.actions.map((a) => '- [' + (a.done ? 'x' : ' ') + '] ' + a.title + ' — ' + a.assignee + ' (' + (a.dueDate || 'No due date') + ')'), '']
+        : []),
+      ...(kind.nextMeeting && record.nextMeeting ? [kind.nextMeeting + ': ' + record.nextMeeting] : []),
+    ];
+    const markdown = `${lines.join('\n')}\n`;
     const url = URL.createObjectURL(
       new Blob([markdown], { type: 'text/markdown;charset=utf-8' })
     );
@@ -1094,6 +1545,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     ['approvals', FiCheckCircle],
     ['memories', FiHeart],
     ['quotes', FiMessageCircle],
+    ['favorites', FiStar],
   ];
   const management: [View, typeof FiGrid][] = [
     ['branches', FiLayers],
@@ -1111,7 +1563,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
           <thead>
             <tr>
               <th>Record name</th>
-              <th>Branch</th>
+              {!personal && <th>{workspace?.kind === 'group' ? 'Space' : 'Branch'}</th>}
               <th>Date</th>
               <th>Approval / publication</th>
               <th>Visibility</th>
@@ -1153,15 +1605,11 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                       </span>
                     </button>
                   </td>
-                  <td>
+                  {!personal && <td>
                     <span className="mn-branch-tag">
-                      {workspace?.branches.find((b) => b.id === record.branchId)
-                        ?.name ||
-                        (workspace?.kind === 'organization'
-                          ? 'Headquarters'
-                          : '—')}
+                      {placeOf(record)}
                     </span>
-                  </td>
+                  </td>}
                   <td className="mn-date-cell">{formatDate(record.date)}</td>
                   <td>
                     <Status record={record} />
@@ -1212,292 +1660,25 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
     );
   }
   const editor = (
-    <form onSubmit={saveRecord} className="mn-editor">
-      <div className="mn-form-grid">
-        <label className="mn-span-2">
-          Record title
-          <input
-            required
-            maxLength={200}
-            autoFocus
-            value={content.title}
-            onChange={(e) => setContent({ ...content, title: e.target.value })}
-            placeholder="e.g. Monthly branch meeting"
-          />
-        </label>
-        <label>
-          Record type
-          <select
-            value={content.type}
-            onChange={(e) =>
-              setContent({
-                ...content,
-                type: e.target.value as RecordContent['type'],
-              })
-            }
-          >
-            <option value="meeting">Meeting minutes</option>
-            <option value="event">Event / historical record</option>
-          </select>
-        </label>
-        <label>
-          Date
-          <input
-            type="date"
-            required
-            value={content.date}
-            onChange={(e) => setContent({ ...content, date: e.target.value })}
-          />
-        </label>
-        {!editing && workspace?.kind === 'organization' && (
-          <label>
-            Branch
-            <select
-              value={recordBranch}
-              onChange={(e) => setRecordBranch(e.target.value)}
-            >
-              {member && isHeadquarters(member) && (
-                <option value="">Headquarters</option>
-              )}
-              {workspace.branches
-                .filter(
-                  (b) =>
-                    member &&
-                    !isHeadquarters(member) && canCreate(member, b.id)
-                )
-                .map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {branchLabel(b.id)}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
-        {!editing && workspace?.kind === 'group' && (
-          <label>Record space
-            <select value={recordSubspace} onChange={(e) => setRecordSubspace(e.target.value)}>
-              {member && isHeadquarters(member) && <option value="">Whole group</option>}
-              {(workspace.subspaces || []).filter((space) => member && canCreate(member, null, space.id)).map((space) =>
-                <option key={space.id} value={space.id}>{space.name}</option>)}
-            </select>
-          </label>
-        )}
-        <label>
-          Venue
-          <input
-            value={content.venue}
-            maxLength={300}
-            onChange={(e) => setContent({ ...content, venue: e.target.value })}
-            placeholder="Location or meeting link"
-          />
-        </label>
-        <label>
-          Chairperson
-          <input
-            value={content.chairperson}
-            maxLength={200}
-            onChange={(e) =>
-              setContent({ ...content, chairperson: e.target.value })
-            }
-          />
-        </label>
-        <label>
-          Secretary
-          <input
-            value={content.secretary}
-            maxLength={200}
-            onChange={(e) =>
-              setContent({ ...content, secretary: e.target.value })
-            }
-          />
-        </label>
-        <label className="mn-span-2">
-          Attendees
-          <input
-            value={content.attendees}
-            maxLength={4000}
-            onChange={(e) =>
-              setContent({ ...content, attendees: e.target.value })
-            }
-            placeholder="Separate names with commas"
-          />
-        </label>
-        {(['agenda', 'discussion', 'decisions'] as const).map((field) => (
-          <label className="mn-span-2" key={field}>
-            {field === 'discussion'
-              ? 'Discussion & notes'
-              : field[0].toUpperCase() + field.slice(1)}
-            <textarea
-              rows={field === 'discussion' ? 6 : 3}
-              maxLength={field === 'discussion' ? 50000 : 12000}
-              value={content[field]}
-              onChange={(e) =>
-                setContent({ ...content, [field]: e.target.value })
-              }
-              placeholder={
-                field === 'decisions'
-                  ? 'What was agreed or resolved?'
-                  : field === 'agenda'
-                    ? 'What will be discussed?'
-                    : 'Capture the details that matter…'
-              }
-            />
-          </label>
-        ))}
-      </div>
-      <div className="mn-form-section">
-        <div className="mn-section-title">
-          <h3>Action items</h3>
-          <button
-            type="button"
-            className="mn-text-button"
-            onClick={() =>
-              setContent({
-                ...content,
-                actions: [
-                  ...content.actions,
-                  {
-                    id: crypto.randomUUID(),
-                    title: '',
-                    assignee: '',
-                    dueDate: '',
-                    done: false,
-                  },
-                ],
-              })
-            }
-          >
-            <FiPlus />
-            Add item
-          </button>
-        </div>
-        {content.actions.map((a, index) => (
-          <div className="mn-action-input" key={a.id}>
-            <input
-              required
-              aria-label={`Action item ${index + 1}`}
-              placeholder="What needs to happen?"
-              value={a.title}
-              onChange={(e) =>
-                setContent({
-                  ...content,
-                  actions: content.actions.map((item, i) =>
-                    i === index ? { ...item, title: e.target.value } : item
-                  ),
-                })
-              }
-            />
-            <label>Assignees
-              <select multiple aria-label={`Assignees ${index + 1}`} value={a.assigneeIds || []}
-                onChange={(event) => {
-                  const ids = Array.from(event.target.selectedOptions, (option) => option.value);
-                  setContent({ ...content, actions: content.actions.map((item, i) => i === index
-                    ? { ...item, assigneeIds: ids, assignee: workspace?.members.filter((person) => ids.includes(person.userId)).map((person) => person.name).join(', ') || '' }
-                    : item) });
-                }}>
-                {workspace?.members.filter((person) => !recordBranch || isHeadquarters(person) || person.branchIds.includes(recordBranch))
-                  .filter((person) => !recordSubspace || isHeadquarters(person) || person.subspaceGrants?.some((grant) => grant.subspaceId === recordSubspace))
-                  .map((person) => <option key={person.userId} value={person.userId}>{person.name}</option>)}
-              </select>
-              {a.assignee && !a.assigneeIds?.length && <small>Earlier assignment: {a.assignee}</small>}
-            </label>
-            <input
-              aria-label={`Due date ${index + 1}`}
-              type="date"
-              value={a.dueDate}
-              onChange={(e) =>
-                setContent({
-                  ...content,
-                  actions: content.actions.map((item, i) =>
-                    i === index ? { ...item, dueDate: e.target.value } : item
-                  ),
-                })
-              }
-            />
-            <button
-              type="button"
-              aria-label="Remove action item"
-              className="mn-icon-button"
-              onClick={() =>
-                setContent({
-                  ...content,
-                  actions: content.actions.filter((_, i) => i !== index),
-                })
-              }
-            >
-              <FiX />
-            </button>
-            <label className="mn-action-complete">
-              <input
-                type="checkbox"
-                checked={a.done}
-                onChange={(e) =>
-                  setContent({
-                    ...content,
-                    actions: content.actions.map((item, i) =>
-                      i === index ? { ...item, done: e.target.checked } : item
-                    ),
-                  })
-                }
-              />
-              Completed
-            </label>
-          </div>
-        ))}
-      </div>
-      <label>
-        Next meeting
-        <input
-          type="date"
-          value={content.nextMeeting}
-          onChange={(e) =>
-            setContent({ ...content, nextMeeting: e.target.value })
-          }
-        />
-      </label>
-      <fieldset className="mn-editor-files">
-        <legend><FiPaperclip /> Attachments</legend>
-        <p>Photos, videos, PDFs, text or Word files. They are attached when you save; photos and videos are also shared to Memories.</p>
-        <label className="mn-file-picker">
-          <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,.mov,video/webm,application/pdf,text/plain,.docx"
-            onChange={(event) => {
-              const files = Array.from(event.target.files || []);
-              event.target.value = '';
-              setQueuedFiles((all) => [...all, ...files]);
-            }} />
-          <span><FiPaperclip /> Choose files</span>
-        </label>
-        {!!queuedFiles.length && (
-          <ul>
-            {queuedFiles.map((file, index) => (
-              <li key={`${file.name}-${index}`}>
-                <span>{file.name}<small>{fileSize(file.size)}</small></span>
-                <button type="button" className="mn-icon-button" aria-label={`Remove ${file.name}`}
-                  onClick={() => setQueuedFiles((all) => all.filter((_, position) => position !== index))}>
-                  <FiX />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </fieldset>
-      <div className="mn-dialog-footer">
-        <p>
-          <FiLock />
-          Saved as a restricted draft
-        </p>
-        <button
-          type="button"
-          className="mn-button mn-secondary"
-          onClick={closeDialog}
-        >
-          Cancel
-        </button>
-        <button className="mn-button mn-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save draft'}
-        </button>
-      </div>
-    </form>
+    <RecordEditor
+      content={content}
+      setContent={setContent}
+      editing={editing}
+      workspace={workspace}
+      member={member}
+      recordBranch={recordBranch}
+      setRecordBranch={setRecordBranch}
+      recordSubspace={recordSubspace}
+      setRecordSubspace={setRecordSubspace}
+      branchLabel={branchLabel}
+      queuedFiles={queuedFiles}
+      setQueuedFiles={setQueuedFiles}
+      queuedCaption={queuedCaption}
+      setQueuedCaption={setQueuedCaption}
+      busy={busy}
+      onSubmit={saveRecord}
+      onCancel={closeDialog}
+    />
   );
 
   return (
@@ -1570,7 +1751,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
           </div>
           <div className="mn-nav-label">WORKSPACE</div>
           <nav aria-label="Workspace navigation">
-            {navigation.map(([item, Icon]) => (
+            {navigation.filter(([item]) => allowedViews.has(item)).map(([item, Icon]) => (
               <button
                 key={item}
                 className={`mn-nav-item ${view === item ? 'mn-active' : ''}`}
@@ -1587,11 +1768,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
           <div className="mn-nav-label">MANAGE</div>
           <nav aria-label="Management navigation">
             {management
-              .filter(
-                ([item]) =>
-                  (item !== 'branches' || workspace?.kind === 'organization') &&
-                  (item !== 'subspaces' || workspace?.kind === 'group')
-              )
+              .filter(([item]) => allowedViews.has(item))
               .map(([item, Icon]) => (
                 <button
                   key={item}
@@ -1604,7 +1781,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
               ))}
           </nav>
           <div className="mn-sidebar-bottom">
-            <div className="mn-memory-card">
+            {canWriteAnywhere && <div className="mn-memory-card">
               <span>
                 <FiShield />A lasting record.
               </span>
@@ -1616,7 +1793,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
               <button onClick={() => openCreate()}>
                 Capture a moment <FiPlus />
               </button>
-            </div>
+            </div>}
             <button
               className={`mn-nav-item ${view === 'settings' ? 'mn-active' : ''}`}
               onClick={() => navigate('settings')}
@@ -1679,14 +1856,16 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                   timeZone: 'Africa/Lagos',
                 })}
               </span>
-              <button
-                className="mn-icon-button mn-notification"
-                aria-label="View pending approvals"
-                onClick={() => navigate('approvals')}
-              >
-                <FiBell />
-                {pending.length > 0 && <span />}
-              </button>
+              {isReviewer && (
+                <button
+                  className="mn-icon-button mn-notification"
+                  aria-label="View pending approvals"
+                  onClick={() => navigate('approvals')}
+                >
+                  <FiBell />
+                  {pending.length > 0 && <span />}
+                </button>
+              )}
               <button className="mn-avatar mn-avatar-small" onClick={() => navigate('profile')} aria-label="Open your profile">{initials(identity.name)}</button>
             </div>
           </header>
@@ -1699,14 +1878,20 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                   · Changes are saved only in this browser.
                 </span>
               </span>
-              {workspace && workspace.members.length > 1 && (
+              {fullWorkspace && fullWorkspace.members.length > 1 && (
                 <label className="mn-view-as">
                   View as
                   <select value={identity.id} onChange={(event) => { setDemoActorId(event.target.value); setSelectedId(null); }}>
-                    {workspace.members.map((person) => (
+                    {fullWorkspace.members.map((person) => (
                       <option key={person.userId} value={person.userId}>
-                        {person.name} — {workspace.kind === 'group' && person.role === 'head_admin' ? 'Group administrator' : roleLabels[person.role]}
-                        {person.branchIds.length ? ` (${person.branchIds.map(branchLabel).join(', ')})` : ''}
+                        {person.name} — {fullWorkspace.kind === 'group' && person.role === 'head_admin' ? 'Group administrator' : roleLabels[person.role]}
+                        {(() => {
+                          const places = [
+                            ...person.branchIds.map((id) => fullWorkspace.branches.find((branch) => branch.id === id)?.name),
+                            ...(person.subspaceGrants || []).map((grant) => fullWorkspace.subspaces?.find((space) => space.id === grant.subspaceId)?.name),
+                          ].filter(Boolean);
+                          return places.length ? ` (${places.join(', ')})` : '';
+                        })()}
                       </option>
                     ))}
                   </select>
@@ -1725,7 +1910,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
             <div className="mn-page-heading">
               <div>
                 <span className="mn-eyebrow">
-                  {['memories', 'profile'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
+                  {['memories', 'profile', 'favorites'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
                 </span>
                 <h1>
                   {view === 'overview'
@@ -1753,21 +1938,17 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                                     ? 'Photos and videos from the moments you recorded.'
                                     : view === 'quotes'
                                       ? 'Words to carry through the week.'
+                                      : view === 'favorites'
+                                        ? 'The memories and quotes you love.'
                                       : view === 'profile'
                                         ? 'Your work and your places in Minutes.'
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {!['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
-                  disabled={
-                    !member || !workspace ||
-                    (!isHeadquarters(member) &&
-                      !workspace.branches.some((branch) => canCreate(member, branch.id)) &&
-                      !member.subspaceGrants?.some((grant) => canCreate(member, null, grant.subspaceId)))
-                  }
                 >
                   <FiPlus />
                   New record
@@ -1819,7 +2000,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
               <>
                 {view === 'overview' && (
                   <>
-                    {showingQuote && <QuoteBanner quote={showingQuote} onOpen={() => navigate('quotes')} />}
+                    {showingQuote && <QuoteBanner quote={showingQuote} onOpen={() => navigate('quotes')} onLike={() => toggleFavorite('quote', showingQuote)} busy={busy} />}
                     {!!scopedGoals.filter((goal) => goal.status === 'active').length && (
                       <section className="mn-goal-strip" aria-label="Goals in focus">
                         <div className="mn-goal-strip-heading">
@@ -1850,30 +2031,39 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                           label: 'Total records',
                           number: active.length,
                           Icon: FiFileText,
-                          text: 'Your growing shared memory',
+                          text: personal ? 'Your growing personal record' : 'Your growing shared memory',
                           color: 'purple',
                           target: 'records' as View,
                         },
                         {
-                          label: 'Published records',
-                          number: active.filter(
-                            (r) => r.publication === 'published'
+                          label: personal ? 'Finalized records' : 'Published records',
+                          number: active.filter((r) =>
+                            personal ? r.approval === 'approved' : r.publication === 'published'
                           ).length,
                           Icon: FiCheckCircle,
-                          text: 'Ready for their intended audience',
+                          text: personal ? 'Locked and kept for good' : 'Ready for their intended audience',
                           color: 'green',
                           target: 'records' as View,
                         },
-                        {
-                          label: 'Awaiting review',
-                          number: pending.length,
-                          Icon: FiClock,
-                          text: pending.length
-                            ? 'A fresh perspective needed'
-                            : 'Everything is up to date',
-                          color: 'amber',
-                          target: 'approvals' as View,
-                        },
+                        personal
+                          ? {
+                              label: 'Drafts',
+                              number: active.filter((r) => r.approval !== 'approved').length,
+                              Icon: FiClock,
+                              text: 'Not finalized yet',
+                              color: 'amber',
+                              target: 'drafts' as View,
+                            }
+                          : {
+                              label: 'Awaiting review',
+                              number: pending.length,
+                              Icon: FiClock,
+                              text: pending.length
+                                ? isReviewer ? 'A fresh perspective needed' : `With ${reviewerNoun}`
+                                : 'Everything is up to date',
+                              color: 'amber',
+                              target: (isReviewer ? 'approvals' : 'records') as View,
+                            },
                         {
                           label: 'Open action items',
                           number: tasks.filter((a) => !a.done).length,
@@ -1890,6 +2080,8 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             navigate(target);
                             if (label === 'Published records')
                               setFilter('published');
+                            if (label === 'Awaiting review' && !isReviewer)
+                              setFilter('review');
                           }}
                         >
                           <div>
@@ -1920,10 +2112,23 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             <br />
                             Give your next meeting a head start.
                           </p>
-                          <button className="mn-button" onClick={() => openCreate()}>
-                            <FiPlus />
-                            Create meeting minutes
-                          </button>
+                          {canWriteAnywhere ? (
+                            <span className="mn-welcome-actions">
+                              <button className="mn-button" onClick={() => openCreate()}>
+                                <FiPlus />
+                                Create meeting minutes
+                              </button>
+                              <button className="mn-button mn-button-ghost" onClick={() => openCreate(undefined, 'event')}>
+                                <FiCalendar />
+                                Record an event
+                              </button>
+                            </span>
+                          ) : (
+                            <button className="mn-button" onClick={() => navigate('records')}>
+                              <FiFileText />
+                              Browse records
+                            </button>
+                          )}
                         </div>
                         <div className="mn-paper-scene" aria-hidden="true">
                           <div className="mn-paper mn-paper-back" />
@@ -1978,40 +2183,30 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                           <div className="mn-spark mn-spark-two">✦</div>
                         </div>
                       </section>
-                      <section className="mn-review-card">
+                      {attention && <section className="mn-review-card">
                         <div className="mn-section-title">
                           <span className="mn-eyebrow">
-                            NEEDS YOUR ATTENTION
+                            {attention.eyebrow}
                           </span>
                           <span className="mn-stat-icon mn-amber">
                             <FiClock />
                           </span>
                         </div>
-                        <h2>
-                          {pending.length
-                            ? 'A decision starts here.'
-                            : 'All caught up.'}
-                        </h2>
-                        <p>
-                          {pending.length
-                            ? `${pending.length} ${pending.length === 1 ? 'record is' : 'records are'} waiting for headquarters review. A quick look keeps everyone moving.`
-                            : 'There are no records waiting for review. Your team is ready for what’s next.'}
-                        </p>
-                        {pending[0] ? (
+                        <h2>{attention.title}</h2>
+                        <p>{attention.text}</p>
+                        {attention.items[0] ? (
                           <button
                             className="mn-review-preview"
-                            onClick={() => openRecord(pending[0])}
+                            onClick={() => openRecord(attention.items[0])}
                           >
                             <span className="mn-document-icon">
                               <FiFileText />
                             </span>
                             <span>
-                              <strong>{pending[0].title}</strong>
+                              <strong>{attention.items[0].title}</strong>
                               <small>
-                                {workspace.branches.find(
-                                  (b) => b.id === pending[0].branchId
-                                )?.name || 'Headquarters'}{' '}
-                                <span>·</span> {formatDate(pending[0].date)}
+                                {personal ? 'Personal' : placeOf(attention.items[0])}{' '}
+                                <span>·</span> {formatDate(attention.items[0].date)}
                               </small>
                             </span>
                             <FiChevronRight />
@@ -2024,11 +2219,14 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                         )}
                         <button
                           className="mn-text-button"
-                          onClick={() => navigate('approvals')}
+                          onClick={() => {
+                            navigate(attention.link.view);
+                            if (attention.link.filter) setFilter(attention.link.filter);
+                          }}
                         >
-                          View review queue <FiChevronRight />
+                          {attention.link.label} <FiChevronRight />
                         </button>
-                      </section>
+                      </section>}
                     </div>
                     <section className="mn-panel mn-record-panel">
                       <div className="mn-section-title mn-panel-heading">
@@ -2037,7 +2235,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             Recent records{' '}
                             <span className="mn-count">{active.length}</span>
                           </h2>
-                          <p>The latest pages in your shared story.</p>
+                          <p>{personal ? 'The latest pages in your story.' : 'The latest pages in your shared story.'}</p>
                         </div>
                         <button
                           className="mn-button mn-secondary mn-small"
@@ -2053,69 +2251,56 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                         <div className="mn-section-title">
                           <h2>
                             {workspace.kind === 'organization'
-                              ? 'Across your branches'
-                              : 'Your workspace'}
+                              ? isHQ ? 'Across your branches' : 'Your branches'
+                              : workspace.kind === 'group' ? 'Spaces in this group' : 'Your space'}
                           </h2>
-                          <button
-                            className="mn-text-button"
-                            onClick={() =>
-                              navigate(
-                                workspace.kind === 'organization'
-                                  ? 'branches'
-                                  : 'members'
-                              )
-                            }
-                          >
-                            Manage <FiChevronRight />
-                          </button>
+                          {((workspace.kind === 'organization' && allowedViews.has('branches')) ||
+                            (workspace.kind === 'group' && allowedViews.has('subspaces'))) && (
+                            <button
+                              className="mn-text-button"
+                              onClick={() => navigate(workspace.kind === 'organization' ? 'branches' : 'subspaces')}
+                            >
+                              {isHQ ? 'Manage' : 'Open'} <FiChevronRight />
+                            </button>
+                          )}
                         </div>
                         <div className="mn-branch-mini-grid">
                           {(workspace.kind === 'organization'
-                            ? workspace.branches
-                            : [
-                                {
-                                  id: '',
-                                  name: workspace.name,
-                                  location:
-                                    workspace.kind === 'group'
-                                      ? 'Family & group'
-                                      : 'Personal records',
-                                },
-                              ]
-                          ).map((b, index) => (
+                            ? workspace.branches.map((b) => ({ id: b.id, name: b.name }))
+                            : workspace.kind === 'group'
+                              ? [{ id: '', name: 'Whole group' }, ...(workspace.subspaces || []).map((space) => ({ id: space.id, name: space.name }))]
+                              : [{ id: '', name: workspace.name }]
+                          ).map((place, index) => (
                             <button
                               className="mn-branch-mini"
-                              key={b.id}
+                              key={place.id || 'all'}
                               onClick={() => {
                                 navigate('records');
-                                if (b.id) setBranchFilter(b.id);
+                                if (place.id) setBranchFilter(place.id);
                               }}
                             >
-                              <span
-                                className={`mn-branch-letter mn-branch-color-${index % 3}`}
-                              >
-                                {b.name.slice(0, 1)}
+                              <span className={`mn-branch-letter mn-branch-color-${index % 3}`}>
+                                {place.name.slice(0, 1)}
                               </span>
                               <span>
-                                <strong>{b.name}</strong>
+                                <strong>{place.name}</strong>
                                 <small>
-                                  {b.id
-                                    ? scoped.filter((r) => r.branchId === b.id)
-                                        .length
-                                    : scoped.length}{' '}
+                                  {place.id
+                                    ? scoped.filter((r) => r.branchId === place.id || r.subspaceId === place.id).length
+                                    : workspace.kind === 'group' ? scoped.filter((r) => !r.subspaceId).length : scoped.length}{' '}
                                   records
                                 </small>
                               </span>
                               <FiChevronRight />
                             </button>
                           ))}
-                          {workspace.kind === 'organization' &&
-                            !workspace.branches.length && (
-                              <p>
-                                No branches yet. Add your first branch to get
-                                started.
-                              </p>
-                            )}
+                          {workspace.kind === 'organization' && !workspace.branches.length && (
+                            <p>
+                              {isHQ
+                                ? 'No branches yet. Add your first branch to get started.'
+                                : 'You have not been added to a branch yet. Records shared with the whole organization still appear here.'}
+                            </p>
+                          )}
                         </div>
                       </section>
                       <section className="mn-preserve-card">
@@ -2166,18 +2351,25 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             onChange={(e) => setQuery(e.target.value)}
                           />
                         </label>
-                        {workspace.kind === 'organization' && (
+                        {((workspace.kind === 'organization' && workspace.branches.length > 0) ||
+                          (workspace.kind === 'group' && (workspace.subspaces || []).length > 0)) && (
                           <select
-                            aria-label="Filter by branch"
+                            aria-label={workspace.kind === 'group' ? 'Filter by subspace' : 'Filter by branch'}
                             value={branchFilter}
                             onChange={(e) => setBranchFilter(e.target.value)}
                           >
-                            <option value="all">All branches</option>
-                            {workspace.branches.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {branchLabel(b.id)}
-                              </option>
-                            ))}
+                            <option value="all">{workspace.kind === 'group' ? 'All spaces' : isHQ ? 'All branches' : 'All my branches'}</option>
+                            {workspace.kind === 'organization'
+                              ? workspace.branches.map((b) => (
+                                  <option key={b.id} value={b.id}>
+                                    {branchLabel(b.id)}
+                                  </option>
+                                ))
+                              : (workspace.subspaces || []).map((space) => (
+                                  <option key={space.id} value={space.id}>
+                                    {space.name}
+                                  </option>
+                                ))}
                           </select>
                         )}
                       </div>
@@ -2197,8 +2389,9 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     <SpacesView ctx={viewContext} kind="branch" records={scoped} invitations={invitations}
                       setInvitations={setInvitations} onAddBranch={() => startModal('branch')} onEditBranch={editBranch}
                       onNewRecord={(id) => openCreate(id)} onOpenRecord={openRecord}
-                      onShowRecords={(id) => { navigate('records'); setBranchFilter(id); }} />
-                    {!!workspace.branches.length && (
+                      onShowRecords={(id) => { navigate('records'); setBranchFilter(id); }}
+                      onDeleteSpace={deleteSpace} />
+                    {isHQ && !!workspace.branches.length && (
                       <section
                         className="mn-panel mn-hierarchy-panel"
                         aria-label="Organization hierarchy"
@@ -2262,7 +2455,8 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     <SpacesView ctx={viewContext} kind="subspace" records={scoped} invitations={invitations}
                       setInvitations={setInvitations} onAddBranch={() => startModal('branch')} onEditBranch={editBranch}
                       onNewRecord={(id) => openCreate(id)} onOpenRecord={openRecord}
-                      onShowRecords={(id) => { navigate('records'); setBranchFilter(id); }} />
+                      onShowRecords={(id) => { navigate('records'); setBranchFilter(id); }}
+                      onDeleteSpace={deleteSpace} />
                   </>
                 )}
                 {view === 'members' && (
@@ -2445,12 +2639,34 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     setQuotes={(update) => setQuotes((all) => [
                       ...all.filter((quote) => quote.workspaceId !== workspaceId),
                       ...update(all.filter((quote) => quote.workspaceId === workspaceId)).map((quote) => ({ ...quote, workspaceId })),
-                    ])} />
+                    ])}
+                    onToggleLike={(quote) => toggleFavorite('quote', { ...quote, workspaceId })} />
                 )}
                 {view === 'memories' && (
-                  <MemoriesView demo={demo} items={demo ? demoMemories : memories} loading={!demo && memoriesLoading}
-                    onOpenRecord={openRecordIn} />
+                  <MemoriesView demo={demo} items={demo ? demoMemories : memories}
+                    documents={demo ? demoMemoryDocuments : memoryDocuments} loading={!demo && memoriesLoading}
+                    actions={memoryActions} />
                 )}
+                {view === 'favorites' && (() => {
+                  const demoQuotes: FavoriteQuote[] = demo
+                    ? quotes.flatMap((quote) => {
+                        const space = workspaces.find((entry) => entry.id === quote.workspaceId);
+                        const kept = demoFavorites.some((entry) => entry.kind === 'quote' && entry.itemId === quote.id && entry.userId === identity.id);
+                        if (!space || !kept || !membership(space, identity.id)) return [];
+                        return [{ ...quote, workspaceName: space.name, likes: demoLikes('quote', quote.id, quote.workspaceId) }];
+                      })
+                    : [];
+                  return (
+                    <FavoritesView
+                      demo={demo}
+                      memories={demo ? demoMemories.filter((item) => item.likes?.liked) : favoriteData.memories}
+                      quotes={demo ? demoQuotes : favoriteData.quotes}
+                      loading={!demo && favoritesLoading}
+                      actions={memoryActions}
+                      onToggleQuoteLike={(quote) => toggleFavorite('quote', quote)}
+                    />
+                  );
+                })()}
                 {view === 'profile' && (
                   <ProfileView demo={demo} identity={identity} workspaces={workspaces} currentWorkspaceId={workspaceId}
                     records={demo ? records.filter((record) => { const space = workspaces.find((entry) => entry.id === record.workspaceId); const person = space && membership(space, identity.id); return !!person && canRead(record, person); }) : scoped}
@@ -2497,8 +2713,14 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             <dd>{demo ? 'Demo session' : 'Minutes account'}</dd>
                           </div>
                           <div>
-                            <dt>Publishing authority</dt>
-                            <dd>Owner & headquarters administrators</dd>
+                            <dt>{personal ? 'Who can see it' : 'Publishing authority'}</dt>
+                            <dd>
+                              {personal
+                                ? 'Only you, unless you publish a record publicly'
+                                : workspace.kind === 'group'
+                                  ? 'Owner & group administrators'
+                                  : 'Owner & headquarters administrators'}
+                            </dd>
                           </div>
                           <div>
                             <dt>Approved records</dt>
@@ -2525,14 +2747,18 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                         <p>
                           {demo
                             ? 'You’re exploring a local demo. Sign in to keep shared records in your connected workspace.'
-                            : 'Members see records according to workspace membership, branch access, publication status, and visibility.'}
+                            : personal
+                              ? 'A personal space is yours alone. Records stay private unless you publish one publicly.'
+                              : 'Members see records according to workspace membership, branch access, publication status, and visibility.'}
                         </p>
                         <div className="mn-settings-note">
                           <FiLock />
                           <p>
-                            Drafts begin restricted. Approval and publication
-                            are separate steps. Only headquarters can publish
-                            across branches or to the public.
+                            {personal
+                              ? 'Drafts stay editable until you finalize them. Finalized content is locked for good.'
+                              : workspace.kind === 'group'
+                                ? 'Drafts begin restricted. Approval and publication are separate steps. Only group administrators can publish to the whole group or the public.'
+                                : 'Drafts begin restricted. Approval and publication are separate steps. Only headquarters can publish across branches or to the public.'}
                           </p>
                         </div>
                         {demo && authAvailable && (
@@ -2553,10 +2779,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                         )}
                       </section>
                     </div>
-                    <RolePresets
-                      kind={workspace.kind}
-                      currentRole={member?.role || 'member'}
-                    />
+                    {!personal && (
+                      <RolePresets
+                        kind={workspace.kind}
+                        currentRole={member?.role || 'member'}
+                      />
+                    )}
                   </>
                 )}
               </>
@@ -2584,7 +2812,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
         )}
         {(modal === 'create' || editing) && (
           <Dialog
-            title={editing ? 'Edit your draft' : 'Make room for a new record'}
+            title={editing ? `Edit ${content.type === 'event' ? 'event record' : 'meeting minutes'}` : kindOf(content.type).newTitle}
             onClose={closeDialog}
             wide
           >
@@ -2980,8 +3208,8 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
               </div>
               <dl className="mn-workflow-state" aria-label="Record workflow">
                 <div>
-                  <dt>Approval</dt>
-                  <dd>{approvalLabels[selected.approval]}</dd>
+                  <dt>{personal ? 'Status' : 'Approval'}</dt>
+                  <dd>{personal && selected.approval === 'approved' ? 'Finalized' : approvalLabels[selected.approval]}</dd>
                 </div>
                 <div>
                   <dt>Publication</dt>
@@ -2989,7 +3217,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                 </div>
                 <div>
                   <dt>Visibility</dt>
-                  <dd>{visibilityLabels[selected.visibility]}</dd>
+                  <dd>{audienceLabel(selected.visibility)}</dd>
                 </div>
               </dl>
               {selected.reviewNote && (
@@ -3005,14 +3233,15 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                 busy={busy}
                 limitText={limitText}
                 progress={uploadProgress}
-                onUpload={(files, share) => uploadFiles(selected, files, share)}
+                onUpload={(files, share, caption) => uploadFiles(selected, files, share, caption)}
               />
               {member &&
                 canAct(selected, member, 'set_visibility') &&
                 VISIBILITIES.some(
                   (visibility) =>
                     visibility !== selected.visibility &&
-                    canSetVisibility(selected, member, visibility)
+                    canSetVisibility(selected, member, visibility) &&
+                    (!personal || ['private', 'public'].includes(visibility))
                 ) && (
                   <section className="mn-audience-control">
                     <label>
@@ -3024,10 +3253,11 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                         }
                       >
                         {VISIBILITIES.filter((visibility) =>
-                          canSetVisibility(selected, member, visibility)
+                          canSetVisibility(selected, member, visibility) &&
+                          (!personal || ['private', 'public'].includes(visibility))
                         ).map((visibility) => (
                           <option key={visibility} value={visibility}>
-                            {visibilityLabels[visibility]}
+                            {audienceLabel(visibility)}
                           </option>
                         ))}
                       </select>
@@ -3048,7 +3278,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     </p>
                   </section>
                 )}
-              {member && canAct(selected, member, 'request_changes') && (
+              {!personal && member && canAct(selected, member, 'request_changes') && (
                 <label className="mn-review-input">
                   Feedback for the author
                   <textarea
@@ -3066,33 +3296,33 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                   <strong>{formatDate(selected.date, true)}</strong>
                 </div>
                 <div>
-                  <span>Venue</span>
+                  <span>{kindOf(selected.type).venue}</span>
                   <strong>{selected.venue || 'Not specified'}</strong>
                 </div>
                 <div>
-                  <span>Chairperson</span>
+                  <span>{kindOf(selected.type).chairperson}</span>
                   <strong>{selected.chairperson || 'Not specified'}</strong>
                 </div>
                 <div>
-                  <span>Secretary</span>
+                  <span>{kindOf(selected.type).secretary}</span>
                   <strong>{selected.secretary || selected.authorName}</strong>
                 </div>
               </div>
-              {(
-                ['attendees', 'agenda', 'discussion', 'decisions'] as const
-              ).map((field) => (
+              {(selected.type === 'event'
+                ? (['attendees', 'discussion', 'decisions', 'agenda'] as const)
+                : (['attendees', 'agenda', 'discussion', 'decisions'] as const)
+              )
+                // An event without a programme simply leaves that section out.
+                .filter((field) => selected.type !== 'event' || field !== 'agenda' || selected.agenda)
+                .map((field) => (
                 <section className="mn-detail-section" key={field}>
-                  <h3>
-                    {field === 'discussion'
-                      ? 'Discussion & notes'
-                      : field[0].toUpperCase() + field.slice(1)}
-                  </h3>
+                  <h3>{kindOf(selected.type)[field]}</h3>
                   <p>{selected[field] || 'Nothing recorded yet.'}</p>
                 </section>
               ))}
               {selected.actions.length > 0 && (
                 <section className="mn-detail-section">
-                  <h3>Action items</h3>
+                  <h3>{kindOf(selected.type).actions}</h3>
                   {selected.actions.map((a) => (
                     <div className="mn-detail-action" key={a.id}>
                       <span
@@ -3110,8 +3340,9 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                       </span>
                       {member && a.assigneeIds?.includes(member.userId) && <button
                         type="button" className="mn-button mn-secondary" disabled={busy}
-                        onClick={() => run(async () => {
+                        onClick={async () => {
                           const done = !taskProgress.some((progress) => progress.actionId === a.id && progress.userId === member.userId && progress.done);
+                          run(async () => {
                           if (demo) {
                             setTaskProgress((all) => [...all.filter((progress) => !(progress.actionId === a.id && progress.userId === member.userId)), { actionId: a.id, userId: member.userId, done }]);
                             setDemoTaskProgress((all) => [...all.filter((progress) => !(progress.recordId === selected.id && progress.actionId === a.id && progress.userId === member.userId)), { recordId: selected.id, actionId: a.id, userId: member.userId, done }]);
@@ -3119,14 +3350,14 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                             const result = await request('tasks', 'PATCH', { workspaceId, recordId: selected.id, actionId: a.id, done });
                             setTaskProgress((all) => [...all.filter((progress) => !(progress.actionId === a.id && progress.userId === member.userId)), result.progress]);
                           }
-                        })}>
+                        }); }}>
                         {taskProgress.some((progress) => progress.actionId === a.id && progress.userId === member.userId && progress.done) ? 'Mark incomplete' : 'Mark complete'}
                       </button>}
                     </div>
                   ))}
                 </section>
               )}
-              {selected.nextMeeting && (
+              {selected.nextMeeting && selected.type !== 'event' && (
                 <p className="mn-next-meeting">
                   <FiClock />
                   Next meeting · {formatDate(selected.nextMeeting, true)}
@@ -3200,12 +3431,12 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                   <button
                     className="mn-button mn-primary"
                     disabled={busy}
-                    onClick={() => recordAction('submit')}
+                    onClick={() => (personal ? finalizeRecord() : recordAction('submit'))}
                   >
-                    Submit for review
+                    {personal ? <><FiCheck /> Finalize</> : 'Submit for review'}
                   </button>
                 )}
-                {member && canAct(selected, member, 'request_changes') && (
+                {!personal && member && canAct(selected, member, 'request_changes') && (
                   <button
                     className="mn-button mn-secondary"
                     disabled={busy || !reviewFeedback.trim()}
@@ -3219,7 +3450,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     Request changes
                   </button>
                 )}
-                {member && canAct(selected, member, 'approve') && (
+                {!personal && member && canAct(selected, member, 'approve') && (
                   <button
                     className="mn-button mn-primary"
                     disabled={busy}
@@ -3236,7 +3467,7 @@ export default function MinutesApp({ user, authAvailable }: MinutesPageProps) {
                     title={
                       publishVisibility !== selected.visibility
                         ? 'Save the selected audience first.'
-                        : `Publish to ${visibilityLabels[selected.visibility].toLowerCase()}`
+                        : `Publish to ${audienceLabel(selected.visibility).toLowerCase()}`
                     }
                     onClick={() => recordAction('publish')}
                   >

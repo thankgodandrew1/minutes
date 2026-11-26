@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import QuoteModel from '@/models/MinutesQuote';
 import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
 import { stringField } from '@/lib/minutes/validation';
+import { likeSummaries } from '@/lib/minutes/favoritesServer';
 function instant(value: unknown) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) || Number.isNaN(Date.parse(value)))
     throw new HttpError(400, 'Choose a valid date and time.');
@@ -20,7 +21,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const scheduled = member.role === 'owner'
         ? await QuoteModel.find({ workspaceId: workspace.id, status: 'scheduled', endAt: { $gt: now } }).select('id text attribution startAt endAt -_id').sort({ startAt: 1 }).limit(25).lean()
         : [];
-      return res.json({ active, scheduled });
+      const all = [...active, ...scheduled] as unknown as { id: string }[];
+      const likes = await likeSummaries('quote', all.map((quote) => ({ id: quote.id, workspaceId: workspace.id })), user.id,
+        new Map([[workspace.id, workspace]]));
+      const withLikes = (list: unknown[]) => (list as { id: string }[]).map((quote) => ({ ...quote, likes: likes.get(quote.id) }));
+      return res.json({ active: withLikes(active), scheduled: withLikes(scheduled) });
     }
     if (member.role !== 'owner') throw new HttpError(403, 'Only the workspace owner can schedule quotes.');
     if (req.method === 'PATCH') {

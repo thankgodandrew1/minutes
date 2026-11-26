@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { kindOf } from '@/lib/minutes/recordKinds';
 import {
   approvalLabels,
   publicationLabels,
@@ -65,12 +67,7 @@ export default function PrintDocument({
     month: 'long',
     year: 'numeric',
   });
-  let section = 0;
-  const heading = (text: string) => (
-    <h2>
-      <span>{++section}.</span> {text}
-    </h2>
-  );
+  const kind = kindOf(record.type);
 
   return createPortal(
     <article className="mn-print-document" aria-hidden="true">
@@ -96,13 +93,13 @@ export default function PrintDocument({
           <tr>
             <th>Date</th>
             <td>{formatDate(record.date, true)}</td>
-            <th>Venue</th>
+            <th>{kind.venue}</th>
             <td>{record.venue || '—'}</td>
           </tr>
           <tr>
-            <th>Chairperson</th>
+            <th>{kind.chairperson}</th>
             <td>{record.chairperson || '—'}</td>
-            <th>Recorded by</th>
+            <th>{record.type === 'event' ? kind.secretary : 'Recorded by'}</th>
             <td>{recorder}</td>
           </tr>
           <tr>
@@ -117,82 +114,75 @@ export default function PrintDocument({
         </tbody>
       </table>
 
-      {record.attendees && (
-        <section>
-          {heading('Attendance')}
-          <p>{record.attendees}</p>
-        </section>
-      )}
-      {!!agenda.length && (
-        <section>
-          {heading('Agenda')}
-          <ol>
-            {agenda.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {!!discussion.length && (
-        <section>
-          {heading(record.type === 'event' ? 'Summary' : 'Discussion')}
-          {discussion.map((text, index) => (
-            <p key={index}>{text}</p>
-          ))}
-        </section>
-      )}
-      {!!resolutions.length && (
-        <section>
-          {heading('Resolutions')}
-          <ol className="mn-print-resolutions">
-            {resolutions.map((item, index) => (
-              <li key={index}>
-                <span>R{index + 1}</span>
-                {item}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {!!record.actions.length && (
-        <section>
-          {heading('Action items')}
-          <table className="mn-print-actions">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Action</th>
-                <th>Responsible</th>
-                <th>Due</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {record.actions.map((action, index) => (
-                <tr key={action.id}>
-                  <td>{index + 1}</td>
-                  <td>{action.title}</td>
-                  <td>
-                    {action.assigneeIds?.length
-                      ? action.assigneeIds.map(memberName).join(', ')
-                      : action.assignee || '—'}
-                  </td>
-                  <td>
-                    {action.dueDate ? formatDate(action.dueDate, true) : '—'}
-                  </td>
-                  <td>{action.done ? 'Done' : 'Open'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-      {record.nextMeeting && (
-        <section>
-          {heading('Next meeting')}
-          <p>{formatDate(record.nextMeeting, true)}</p>
-        </section>
-      )}
+      {(() => {
+        const event = record.type === 'event';
+        const parts: { key: string; title: string; body: ReactNode }[] = [];
+        if (record.attendees) parts.push({ key: 'attendees', title: kind.attendees, body: <p>{record.attendees}</p> });
+        const agendaPart = agenda.length
+          ? { key: 'agenda', title: kind.agenda, body: <ol>{agenda.map((item, index) => <li key={index}>{item}</li>)}</ol> }
+          : null;
+        if (!event && agendaPart) parts.push(agendaPart);
+        if (discussion.length)
+          parts.push({ key: 'discussion', title: kind.discussion, body: <>{discussion.map((text, index) => <p key={index}>{text}</p>)}</> });
+        if (resolutions.length)
+          parts.push({
+            key: 'decisions',
+            title: event ? kind.decisions : 'Resolutions',
+            // Meetings number their resolutions (R1, R2…); event highlights are a plain list.
+            body: event ? (
+              <ul className="mn-print-highlights">{resolutions.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            ) : (
+              <ol className="mn-print-resolutions">
+                {resolutions.map((item, index) => (
+                  <li key={index}>
+                    <span>R{index + 1}</span>
+                    {item}
+                  </li>
+                ))}
+              </ol>
+            ),
+          });
+        if (event && agendaPart) parts.push(agendaPart);
+        if (record.actions.length)
+          parts.push({
+            key: 'actions',
+            title: kind.actions,
+            body: (
+              <table className="mn-print-actions">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Action</th>
+                    <th>Responsible</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {record.actions.map((action, index) => (
+                    <tr key={action.id}>
+                      <td>{index + 1}</td>
+                      <td>{action.title}</td>
+                      <td>{action.assigneeIds?.length ? action.assigneeIds.map(memberName).join(', ') : action.assignee || '—'}</td>
+                      <td>{action.dueDate ? formatDate(action.dueDate, true) : '—'}</td>
+                      <td>{action.done ? 'Done' : 'Open'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ),
+          });
+        if (kind.nextMeeting && record.nextMeeting)
+          parts.push({ key: 'next', title: kind.nextMeeting, body: <p>{formatDate(record.nextMeeting, true)}</p> });
+        return parts.map((part, index) => (
+          <section key={part.key}>
+            <h2>
+              <span>{index + 1}.</span> {part.title}
+            </h2>
+            {part.body}
+          </section>
+        ));
+      })()}
 
       <section className="mn-print-approval">
         <p>
@@ -204,8 +194,8 @@ export default function PrintDocument({
         </p>
         <div className="mn-print-signatures">
           {[
-            ['Chairperson', record.chairperson],
-            ['Secretary', recorder],
+            [kind.chairperson, record.chairperson],
+            [kind.secretary, recorder],
           ].map(([role, name]) => (
             <div key={role}>
               <span className="mn-print-line" />
