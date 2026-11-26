@@ -17,7 +17,7 @@ import {
 import { canEditGoal, type MinutesGoal } from '@/lib/minutes/goals';
 import { canCreate, isHeadquarters } from '@/lib/minutes/permissions';
 import type { Member, Visibility } from '@/lib/minutes/types';
-import { Dialog, formatDate, initials, request } from './shared';
+import { Dialog, formatDate, initials, request, useConfirm } from './shared';
 import type { ViewContext } from './context';
 
 type Milestone = MinutesGoal['milestones'][number];
@@ -65,6 +65,7 @@ export default function GoalsView({
   setGoals: (update: (all: MinutesGoal[]) => MinutesGoal[]) => void;
 }) {
   const { workspace, member, demo, run, notify, busy, identity } = ctx;
+  const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('active');
   const [editing, setEditing] = useState<MinutesGoal | 'new' | null>(null);
   const headquarters = !!member && isHeadquarters(member);
@@ -117,9 +118,10 @@ export default function GoalsView({
     );
     return updated;
   }
-  function toggle(goal: MinutesGoal, milestone: Milestone) {
+  async function toggle(goal: MinutesGoal, milestone: Milestone) {
+    // Ticking a milestone is undone by ticking it again, so it does not ask first.
+    const done = !milestone.done;
     run(async () => {
-      const done = !milestone.done;
       await update(
         goal,
         { action: 'progress', milestoneId: milestone.id, done },
@@ -131,7 +133,15 @@ export default function GoalsView({
       );
     });
   }
-  function setStatus(goal: MinutesGoal, status: MinutesGoal['status']) {
+  async function setStatus(goal: MinutesGoal, status: MinutesGoal['status']) {
+    const verb = status === 'completed' ? 'Complete' : status === 'paused' ? 'Pause' : goal.status === 'completed' ? 'Reopen' : 'Resume';
+    if (!(await confirm({
+      title: `${verb} “${goal.title}”?`,
+      message: status === 'completed'
+        ? 'It moves to Completed. You can reopen it later.'
+        : status === 'paused' ? 'It moves to Paused until you resume it.' : 'It becomes active again.',
+      confirmLabel: verb,
+    }))) return;
     run(async () => {
       await update(goal, { action: 'status', status }, { status });
       notify(
@@ -377,6 +387,7 @@ function GoalDialog({
     );
     return branch ? `b:${branch.id}` : space ? `s:${space.id}` : '';
   };
+  const confirm = useConfirm();
   const [title, setTitle] = useState(goal?.title || '');
   const [description, setDescription] = useState(goal?.description || '');
   const [targetDate, setTargetDate] = useState(goal?.targetDate || '');
@@ -426,8 +437,13 @@ function GoalDialog({
       : []),
   ];
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!(await confirm({
+      title: goal ? 'Save changes to this goal?' : `Create the goal “${title.trim()}”?`,
+      message: `Visible to: ${visibilityText[visibility].toLowerCase()}.`,
+      confirmLabel: goal ? 'Save goal' : 'Create goal',
+    }))) return;
     run(async () => {
       const cleaned = milestones
         .filter((item) => item.title.trim())

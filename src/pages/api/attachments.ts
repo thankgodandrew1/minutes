@@ -21,6 +21,7 @@ import {
   type UploadLimits,
 } from '@/lib/minutes/attachments';
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
+import { FavoriteError, parseCaption } from '@/lib/minutes/favorites';
 
 // Uploads stream straight into GridFS and downloads stream out, so neither is held in memory.
 export const config = { api: { bodyParser: false, responseLimit: false } };
@@ -200,6 +201,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ? `Not enough file storage left: ${formatMegabytes(available)} available.`
         : `File exceeds the ${formatMegabytes(largestAllowed)} upload limit.`);
 
+    // An optional caption, shown in Memories and favorites instead of the record title. Checked
+    // before any file data is read, so a bad caption never costs a long upload.
+    const caption = parseCaption(typeof req.query.caption === 'string' ? req.query.caption : '');
     const bucket = filesBucket();
     const upload = await receiveUpload(req, bucket, limits, available);
     try {
@@ -212,9 +216,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const shareInMemories = req.query.shareInMemories === 'true' && MEDIA_MIME.includes(upload.mime);
       const attachment = await AttachmentModel.create({ id: randomUUID(), workspaceId: workspace.id, recordId: record.id,
         storageId: upload.storageId, filename: upload.filename, mime: upload.mime, size: upload.size,
-        uploaderId: user.id, createdAt: new Date().toISOString(), shareInMemories });
+        uploaderId: user.id, createdAt: new Date().toISOString(), shareInMemories, caption });
       return res.status(201).json({ attachment: { id: attachment.id, filename: attachment.filename, mime: attachment.mime,
-        size: attachment.size, createdAt: attachment.createdAt, shareInMemories } });
+        size: attachment.size, createdAt: attachment.createdAt, shareInMemories, caption } });
     } catch (error) {
       await bucket.delete(upload.storageId).catch(() => {});
       throw error;
@@ -226,6 +230,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const drained = !(declared > DRAIN_BYTES) && (await drainRequest(req, DRAIN_BYTES));
       if (!drained) res.setHeader('Connection', 'close');
     }
+    if (error instanceof FavoriteError) return res.status(400).json({ error: error.message });
     return apiError(res, error);
   }
 }

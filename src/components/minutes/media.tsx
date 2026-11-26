@@ -85,18 +85,24 @@ export function DownloadLink({
   item,
   demo,
   children,
+  forceDownload = false,
+  className,
 }: {
-  item: AttachmentItem;
+  item: Pick<AttachmentItem, 'id' | 'src' | 'filename'>;
   demo: boolean;
   children: React.ReactNode;
+  /** Save the file instead of opening it (photos and videos otherwise open in the browser). */
+  forceDownload?: boolean;
+  className?: string;
 }) {
   const url = useMediaUrl(item, demo);
   return (
     <a
+      className={className}
       href={url}
       target="_blank"
       rel="noreferrer"
-      download={demo ? item.filename : undefined}
+      download={demo || forceDownload ? item.filename : undefined}
     >
       {children}
     </a>

@@ -8,7 +8,7 @@ import {
   methodNotAllowed,
 } from '@/lib/minutes/server';
 import { stringField } from '@/lib/minutes/validation';
-import { isHeadquarters, membership } from '@/lib/minutes/permissions';
+import { workspaceForMember } from '@/lib/minutes/spaces';
 import type { Workspace } from '@/lib/minutes/types';
 
 export default async function handler(
@@ -21,14 +21,8 @@ export default async function handler(
       const workspaces = await WorkspaceModel.find({
         'members.userId': user.id,
       }).lean() as unknown as Workspace[];
-      return res.json({ workspaces: workspaces.map((space) => {
-        const actor = membership(space, user.id)!;
-        if (space.kind !== 'group' || isHeadquarters(actor)) return space;
-        const allowed = new Set((actor.subspaceGrants || []).map((grant) => grant.subspaceId));
-        return { ...space, subspaces: (space.subspaces || []).filter((item) => allowed.has(item.id)),
-          members: space.members.map((person) => ({ ...person,
-            subspaceGrants: (person.subspaceGrants || []).filter((grant) => allowed.has(grant.subspaceId)) })) };
-      }) });
+      // Each person receives only their part: their own branches or subspaces and the people in them.
+      return res.json({ workspaces: workspaces.map((space) => workspaceForMember(space, user.id)) });
     }
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST']);
     const name = stringField(req.body.name, 'workspace name', 100, true);

@@ -9,6 +9,7 @@ import {
   FiMail,
   FiPlus,
   FiShield,
+  FiTrash2,
   FiUserPlus,
   FiX,
 } from 'react-icons/fi';
@@ -28,7 +29,7 @@ import {
   type Role,
 } from '@/lib/minutes/types';
 import type { InvitationSummary } from '@/lib/minutes/invitations';
-import { Dialog, formatDate, initials, request } from './shared';
+import { Dialog, formatDate, initials, request, useConfirm } from './shared';
 import {
   accessHelp,
   accessLabels,
@@ -118,6 +119,7 @@ export default function SpacesView({
   onNewRecord,
   onShowRecords,
   onOpenRecord,
+  onDeleteSpace,
 }: {
   ctx: ViewContext;
   kind: Kind;
@@ -131,7 +133,10 @@ export default function SpacesView({
   onNewRecord: (spaceId: string) => void;
   onShowRecords: (spaceId: string) => void;
   onOpenRecord: (record: MinutesRecord) => void;
+  onDeleteSpace: (kind: Kind, id: string, destination: string | null, confirmName: string) => Promise<boolean>;
 }) {
+  const confirm = useConfirm();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const { workspace, member, demo, run, notify, busy, updateWorkspace } = ctx;
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -193,33 +198,55 @@ export default function SpacesView({
     spaceId: string,
     access: Access | null
   ) {
+    const place = spaces.find((space) => space.id === spaceId)?.name || `this ${noun}`;
+    const current = accessIn(person, kind, spaceId);
+    const ok = await confirm(
+      access === null
+        ? { title: `Remove ${person.name} from ${place}?`, message: 'They lose access to its restricted records straight away.', confirmLabel: 'Remove', danger: true }
+        : current
+          ? { title: `Change ${person.name}'s access in ${place}?`, message: `${accessLabels[current]} becomes ${accessLabels[access]}: ${accessHelp[access].toLowerCase()}.`, confirmLabel: 'Change access' }
+          : { title: `Give ${person.name} access to ${place}?`, message: `${accessLabels[access]}: ${accessHelp[access].toLowerCase()}.`, confirmLabel: 'Give access' }
+    );
+    if (!ok) return false;
     await run(async () => {
-      const updated = demo
-        ? applyGrant(person, kind, spaceId, access)
-        : (
-            await request('scope-members', 'PATCH', {
-              workspaceId: workspace.id,
-              userId: person.userId,
-              scope: kind,
-              scopeId: spaceId,
-              access,
-            })
-          ).member;
-      updateWorkspace((space) => ({
-        ...space,
-        members: space.members.map((entry) =>
-          entry.userId === person.userId ? updated : entry
-        ),
-      }));
+      if (demo) {
+        updateWorkspace((space) => ({
+          ...space,
+          members: space.members.map((entry) =>
+            entry.userId === person.userId ? applyGrant(entry, kind, spaceId, access) : entry
+          ),
+        }));
+      } else {
+        const result = await request('scope-members', 'PATCH', {
+          workspaceId: workspace.id,
+          userId: person.userId,
+          scope: kind,
+          scopeId: spaceId,
+          access,
+        });
+        // The answer is the person as you may see them; null means they left your view.
+        updateWorkspace((space) => ({
+          ...space,
+          members: result.member
+            ? space.members.map((entry) => (entry.userId === person.userId ? result.member : entry))
+            : space.members.filter((entry) => entry.userId !== person.userId),
+        }));
+      }
       notify(
         access
           ? `${person.name} ${accessLabels[access].toLowerCase()} in ${open?.name || `this ${noun}`}.`
           : `${person.name} no longer has access to ${open?.name || `this ${noun}`}.`
       );
     });
+    return true;
   }
   async function createSubspace(event: FormEvent) {
     event.preventDefault();
+    if (!(await confirm({
+      title: `Create the subspace “${spaceName.trim()}”?`,
+      message: 'Only the people you add, and group administrators, will see it.',
+      confirmLabel: 'Create subspace',
+    }))) return;
     await run(async () => {
       const result = demo
         ? {
@@ -250,7 +277,10 @@ export default function SpacesView({
   async function invite(event: FormEvent, spaceId: string) {
     event.preventDefault();
     const email = inviteEmail.trim().toLowerCase();
-    const existing = workspace.members.find(
+    const place = spaces.find((space) => space.id === spaceId)?.name || `this ${noun}`;
+    // Someone already in the workspace gets the access directly. In the demo the full member
+    // list is searched, as the server does for people outside the inviter's view.
+    const existing = (demo ? ctx.allMembers : workspace.members).find(
       (person) => person.email.toLowerCase() === email
     );
     if (existing) {
@@ -264,6 +294,11 @@ export default function SpacesView({
       setInviteEmail('');
       return;
     }
+    if (!(await confirm({
+      title: `Invite ${email} to ${place}?`,
+      message: `${accessLabels[inviteAccess]}: ${accessHelp[inviteAccess].toLowerCase()}. ${demo ? 'In the demo they join straight away.' : 'They get a private link that works once and expires in 7 days.'}`,
+      confirmLabel: 'Invite',
+    }))) return;
     await run(async () => {
       if (demo) {
         const joined: Member = {
@@ -299,6 +334,19 @@ export default function SpacesView({
               subspaceGrants: [{ subspaceId: spaceId, access: inviteAccess }],
             }),
       });
+      if (result.added) {
+        const joined: Member | null = result.member;
+        if (joined)
+          updateWorkspace((space) => ({
+            ...space,
+            members: space.members.some((person) => person.userId === joined.userId)
+              ? space.members.map((person) => (person.userId === joined.userId ? joined : person))
+              : [...space.members, joined],
+          }));
+        setInviteEmail('');
+        notify(`${joined?.name || email} was already in this workspace and now has access to ${place}.`);
+        return;
+      }
       setInviteLink(result.url);
       setInvitations((all) => [
         ...all.filter((item) => item.email !== email),
@@ -307,6 +355,12 @@ export default function SpacesView({
     });
   }
   async function revoke(invitation: InvitationSummary) {
+    if (!(await confirm({
+      title: `Revoke the invitation for ${invitation.email}?`,
+      message: 'The link stops working immediately. You can invite them again later.',
+      confirmLabel: 'Revoke',
+      danger: true,
+    }))) return;
     await run(async () => {
       if (!demo)
         await request('invitations', 'POST', {
@@ -585,10 +639,11 @@ export default function SpacesView({
               </ul>
               <p className="mn-oversight-note">
                 <FiShield />
-                {oversight.map((person) => person.name).join(', ')}{' '}
-                {kind === 'branch'
-                  ? 'can read and review every branch from headquarters.'
-                  : 'see every subspace as group administrators.'}
+                {oversight.length
+                  ? `${oversight.map((person) => person.name).join(', ')} ${kind === 'branch' ? 'can read and review every branch from headquarters.' : 'see every subspace as group administrators.'}`
+                  : kind === 'branch'
+                    ? 'Headquarters can read and review the records in this branch.'
+                    : 'Group administrators can see every subspace.'}
               </p>
             </section>
 
@@ -816,10 +871,133 @@ export default function SpacesView({
                 )}
               </ul>
             </section>
+            {headquarters && (
+              <section className="mn-space-section mn-danger-zone">
+                <h3><FiTrash2 /> Delete this {noun}</h3>
+                <p>
+                  Only {kind === 'branch' ? 'headquarters' : 'group administrators'} can do this. Its records are kept and
+                  moved; everyone loses access to the {noun} itself.
+                </p>
+                <button type="button" className="mn-button mn-danger-outline" onClick={() => setDeletingId(open.id)}>
+                  Delete {open.name}…
+                </button>
+              </section>
+            )}
           </div>
         </Dialog>
       )}
+      {deletingId && (() => {
+        const target = spaces.find((space) => space.id === deletingId);
+        if (!target) return null;
+        return (
+          <DeleteSpaceDialog
+            kind={kind}
+            name={target.name}
+            others={spaces.filter((space) => space.id !== target.id)}
+            hasChildren={kind === 'branch' && workspace.branches.some((branch) => branch.parentId === target.id)}
+            records={records.filter((record) => inSpace(record, target.id)).length}
+            people={people(target.id).length}
+            invitations={invitations.filter((item) => kind === 'branch'
+              ? item.branchIds.includes(target.id)
+              : item.subspaceGrants?.some((grant) => grant.subspaceId === target.id)).length}
+            busy={busy}
+            onCancel={() => setDeletingId(null)}
+            onDelete={async (destination, typed) => {
+              if (await onDeleteSpace(kind, target.id, destination, typed)) {
+                setDeletingId(null);
+                setOpenId(null);
+              }
+            }}
+          />
+        );
+      })()}
     </>
+  );
+}
+
+/** Two steps: review the effect, then type the name to confirm. */
+function DeleteSpaceDialog({
+  kind,
+  name,
+  others,
+  hasChildren,
+  records,
+  people,
+  invitations,
+  busy,
+  onCancel,
+  onDelete,
+}: {
+  kind: Kind;
+  name: string;
+  others: Space[];
+  hasChildren: boolean;
+  records: number;
+  people: number;
+  invitations: number;
+  busy: boolean;
+  onCancel: () => void;
+  onDelete: (destination: string | null, typed: string) => void;
+}) {
+  const [step, setStep] = useState<1 | 2>(1);
+  const [destination, setDestination] = useState('');
+  const [typed, setTyped] = useState('');
+  const noun = kind === 'branch' ? 'branch' : 'subspace';
+  return (
+    <Dialog title={`Delete ${name}?`} onClose={onCancel} eyebrow={`STEP ${step} OF 2`}>
+      {step === 1 ? (
+        <div className="mn-editor mn-delete-space">
+          {hasChildren ? (
+            <p className="mn-alert" role="alert">
+              Move or delete the branches under {name} first. A branch with branches under it cannot be deleted.
+            </p>
+          ) : (
+            <>
+              <ul className="mn-impact-list">
+                <li><strong>{records}</strong> {records === 1 ? 'record is' : 'records are'} kept with their goals and files. {kind === 'branch' ? 'All its records become private wherever they move.' : 'Records restricted to this subspace become private when moved.'}</li>
+                <li><strong>{people}</strong> {people === 1 ? 'person loses' : 'people lose'} access to this {noun}.</li>
+                {invitations > 0 && <li><strong>{invitations}</strong> pending {invitations === 1 ? 'invitation is' : 'invitations are'} cancelled.</li>}
+              </ul>
+              <label>
+                Move its records to
+                <select value={destination} onChange={(event) => setDestination(event.target.value)}>
+                  <option value="">{kind === 'branch' ? 'Headquarters — all records become private' : 'The whole group — restricted records become private'}</option>
+                  {others.map((space) => (
+                    <option key={space.id} value={space.id}>{space.name} — {kind === 'branch' ? 'all records become private' : 'restricted records become private'}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          <div className="mn-dialog-footer">
+            <button type="button" className="mn-button mn-secondary" onClick={onCancel}>Cancel</button>
+            {!hasChildren && (
+              <button type="button" className="mn-button mn-danger" onClick={() => setStep(2)}>Continue</button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <form
+          className="mn-editor mn-delete-space"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (typed.trim() === name) onDelete(destination || null, typed.trim());
+          }}
+        >
+          <p>This cannot be undone. To confirm, type the {noun} name exactly: <strong>{name}</strong></p>
+          <label>
+            {noun[0].toUpperCase() + noun.slice(1)} name
+            <input autoFocus value={typed} placeholder={name} onChange={(event) => setTyped(event.target.value)} />
+          </label>
+          <div className="mn-dialog-footer">
+            <button type="button" className="mn-button mn-secondary" onClick={() => setStep(1)}>Back</button>
+            <button className="mn-button mn-danger" disabled={busy || typed.trim() !== name}>
+              Delete {noun} permanently
+            </button>
+          </div>
+        </form>
+      )}
+    </Dialog>
   );
 }
 

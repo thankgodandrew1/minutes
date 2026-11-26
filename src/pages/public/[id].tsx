@@ -5,6 +5,7 @@ import { FiBookOpen, FiGlobe } from 'react-icons/fi';
 import RecordModel from '@/models/MinutesRecord';
 import { connectToDatabase } from '@/utils/db';
 import type { RecordContent } from '@/lib/minutes/types';
+import { kindOf } from '@/lib/minutes/recordKinds';
 import {
   PUBLIC_RECORD_FIELDS,
   publicRecordCriteria,
@@ -29,7 +30,7 @@ export default function PublicRecord({ record }: { record: RecordContent }) {
         </span>
       </header>
       <article className="mn-public-document">
-        <span className="mn-eyebrow">PUBLISHED & APPROVED</span>
+        <span className="mn-eyebrow">{kindOf(record.type).noun.toUpperCase()} · PUBLISHED & APPROVED</span>
         <h1>{record.title}</h1>
         <p className="mn-public-date">
           {new Date(`${record.date}T12:00:00`).toLocaleDateString('en-GB', {
@@ -39,27 +40,21 @@ export default function PublicRecord({ record }: { record: RecordContent }) {
           })}
           {record.venue ? ` · ${record.venue}` : ''}
         </p>
-        {(
-          [
-            'chairperson',
-            'secretary',
-            'attendees',
-            'agenda',
-            'discussion',
-            'decisions',
-          ] as const
+        {(record.type === 'event'
+          ? (['chairperson', 'secretary', 'attendees', 'discussion', 'decisions', 'agenda'] as const)
+          : (['chairperson', 'secretary', 'attendees', 'agenda', 'discussion', 'decisions'] as const)
         ).map(
           (field) =>
             record[field] && (
               <section key={field}>
-                <h2>{field[0].toUpperCase() + field.slice(1)}</h2>
+                <h2>{kindOf(record.type)[field]}</h2>
                 <p>{record[field]}</p>
               </section>
             )
         )}
         {!!record.actions.length && (
           <section>
-            <h2>Action items</h2>
+            <h2>{kindOf(record.type).actions}</h2>
             <ul>
               {record.actions.map((a, i) => (
                 <li key={i}>
@@ -70,9 +65,9 @@ export default function PublicRecord({ record }: { record: RecordContent }) {
             </ul>
           </section>
         )}
-        {record.nextMeeting && (
+        {record.nextMeeting && kindOf(record.type).nextMeeting && (
           <section>
-            <h2>Next meeting</h2>
+            <h2>{kindOf(record.type).nextMeeting}</h2>
             <p>{record.nextMeeting}</p>
           </section>
         )}

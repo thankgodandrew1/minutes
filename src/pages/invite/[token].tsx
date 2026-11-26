@@ -26,7 +26,10 @@ export default function Invitation({
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      await router.push('/');
+      // Open the workspace just joined (not the person's oldest one) and greet them.
+      await router.push(
+        `/?workspaceId=${encodeURIComponent(data.workspaceId)}&joined=1`
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to accept invitation.');
       setBusy(false);

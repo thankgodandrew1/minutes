@@ -6,7 +6,9 @@ import {
   FiPlus,
   FiX,
 } from 'react-icons/fi';
-import { Dialog, request } from './shared';
+import { Dialog, request, useConfirm } from './shared';
+import LikeButton from './LikeButton';
+import type { LikeSummary } from '@/lib/minutes/favorites';
 import type { ViewContext } from './context';
 
 export interface QuoteItem {
@@ -15,6 +17,7 @@ export interface QuoteItem {
   attribution: string;
   startAt: string;
   endAt: string;
+  likes?: LikeSummary;
 }
 export const isShowing = (quote: QuoteItem, now = new Date().toISOString()) =>
   quote.startAt <= now && quote.endAt > now;
@@ -40,9 +43,13 @@ const PRESETS = [
 export function QuoteBanner({
   quote,
   onOpen,
+  onLike,
+  busy = false,
 }: {
   quote: QuoteItem;
   onOpen?: () => void;
+  onLike?: () => void;
+  busy?: boolean;
 }) {
   return (
     <section className="mn-quote-banner" aria-label="Quote for this workspace">
@@ -53,11 +60,14 @@ export function QuoteBanner({
         <blockquote>{quote.text}</blockquote>
         {quote.attribution && <cite>— {quote.attribution}</cite>}
       </div>
-      {onOpen && (
-        <button className="mn-text-button" onClick={onOpen}>
-          All quotes
-        </button>
-      )}
+      <div className="mn-quote-actions">
+        {onLike && <LikeButton likes={quote.likes} onToggle={onLike} busy={busy} tone="dark" />}
+        {onOpen && (
+          <button className="mn-text-button" onClick={onOpen}>
+            All quotes
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -66,13 +76,18 @@ export default function QuotesView({
   ctx,
   quotes,
   setQuotes,
+  onToggleLike,
 }: {
   ctx: ViewContext;
   quotes: QuoteItem[];
   setQuotes: (update: (all: QuoteItem[]) => QuoteItem[]) => void;
+  onToggleLike: (quote: QuoteItem) => void;
 }) {
   const { workspace, member, demo, run, notify, busy } = ctx;
   const owner = member?.role === 'owner';
+  const confirm = useConfirm();
+  // A personal space belongs to one person: no "everyone", no audience.
+  const personal = workspace.kind === 'personal';
   const [scheduling, setScheduling] = useState(false);
   const [text, setText] = useState('');
   const [attribution, setAttribution] = useState('');
@@ -105,8 +120,13 @@ export default function QuotesView({
     preset(0, 7);
     setScheduling(true);
   }
-  function schedule(event: FormEvent) {
+  async function schedule(event: FormEvent) {
     event.preventDefault();
+    if (!(await confirm({
+      title: 'Schedule this quote?',
+      message: `It shows ${personal ? 'on your overview' : 'to everyone in this workspace'} from ${when(new Date(start).toISOString())} until ${when(new Date(end).toISOString())}.`,
+      confirmLabel: 'Schedule quote',
+    }))) return;
     run(async () => {
       const startAt = new Date(start).toISOString();
       const endAt = new Date(end).toISOString();
@@ -133,12 +153,19 @@ export default function QuotesView({
       setScheduling(false);
       notify(
         isShowing(quote)
-          ? 'Quote is now showing to the workspace.'
+          ? personal ? 'Quote is now on your overview.' : 'Quote is now showing to the workspace.'
           : `Quote scheduled for ${when(quote.startAt)}.`
       );
     });
   }
-  function cancel(quote: QuoteItem) {
+  async function cancel(quote: QuoteItem) {
+    const showingNow = isShowing(quote);
+    if (!(await confirm({
+      title: showingNow ? 'Stop showing this quote?' : 'Cancel this scheduled quote?',
+      message: `“${quote.text}”`,
+      confirmLabel: showingNow ? 'Stop showing' : 'Cancel quote',
+      danger: true,
+    }))) return;
     run(async () => {
       if (!demo)
         await request('quotes', 'PATCH', {
@@ -155,7 +182,9 @@ export default function QuotesView({
       <div className="mn-space-toolbar">
         <p>
           {owner
-            ? 'Share a quote, a verse or a reminder with everyone in this workspace. It appears on the overview for the time you choose.'
+            ? personal
+              ? 'Keep a quote, a verse or a reminder for yourself. It appears on your overview for the time you choose.'
+              : 'Share a quote, a verse or a reminder with everyone in this workspace. It appears on the overview for the time you choose.'
             : 'Quotes shared by the workspace owner appear here and on the overview.'}
         </p>
         {owner && (
@@ -170,7 +199,7 @@ export default function QuotesView({
             <span className="mn-eyebrow">
               <FiMessageCircle /> Showing now · until {when(quote.endAt)}
             </span>
-            <QuoteBanner quote={quote} />
+            <QuoteBanner quote={quote} onLike={() => onToggleLike(quote)} busy={busy} />
             {owner && (
               <button
                 className="mn-text-button"
@@ -188,7 +217,9 @@ export default function QuotesView({
           <h3>Nothing showing right now</h3>
           <p>
             {owner
-              ? 'Schedule a quote to greet everyone on the overview.'
+              ? personal
+                ? 'Schedule a quote to see it on your overview.'
+                : 'Schedule a quote to greet everyone on the overview.'
               : 'Check back soon.'}
           </p>
           {owner && (
@@ -229,7 +260,7 @@ export default function QuotesView({
             </ul>
           ) : (
             <p className="mn-table-footer">
-              No quotes scheduled after this one.
+              {showing.length ? 'Nothing else is scheduled.' : 'No quotes are scheduled yet.'}
             </p>
           )}
         </section>

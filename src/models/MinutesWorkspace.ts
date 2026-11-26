@@ -37,6 +37,7 @@ const schema = new Schema(
     subspaces: [{ _id: false, id: String, name: String, createdAt: String }],
     subspaceRevision: { type: Number, default: 0, min: 0 },
     branchRevision: { type: Number, default: 0, min: 0 },
+    spaceWriteRevision: { type: Number, default: 0, min: 0, select: false },
     createdAt: { type: String, required: true },
     invitations: { type: [Schema.Types.Mixed], default: [], select: false },
   },

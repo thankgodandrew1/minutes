@@ -92,6 +92,7 @@ export async function pilotFixtures(label) {
     };
     actors.push(actor);
     const password = randomBytes(24).toString('base64url');
+    actor.password = password; // lets browser tests sign in through the real form
     const signup = await throttled(() =>
       request('/api/auth/sign-up/email', {
         actor,
@@ -204,6 +205,9 @@ export async function pilotFixtures(label) {
           .collection('minutes_auth_users')
           .deleteMany({ email: { $in: emails } });
       if (workspaceIds.length) {
+        await db
+          .collection('minutes_goals')
+          .deleteMany({ workspaceId: { $in: workspaceIds } });
         await db
           .collection(MINUTES_COLLECTIONS.records)
           .deleteMany({ workspaceId: { $in: workspaceIds } });

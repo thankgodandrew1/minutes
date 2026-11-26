@@ -4,14 +4,18 @@ import WorkspaceModel from '@/models/MinutesWorkspace';
 import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
 import { isHeadquarters } from '@/lib/minutes/permissions';
 import { stringField } from '@/lib/minutes/validation';
+import { deleteSpace } from '@/lib/minutes/spaceDeletion';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     const user = await authenticated(req, res);
-    if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    if (!['POST', 'DELETE'].includes(req.method || '')) return methodNotAllowed(res, ['POST', 'DELETE']);
     const { workspace, member } = await scopedWorkspace(req.body.workspaceId, user.id);
     if (workspace.kind !== 'group' || !isHeadquarters(member))
-      throw new HttpError(403, 'Only group administrators can create subspaces.');
+      throw new HttpError(403, 'Only group administrators can change subspaces.');
+    // Deleting is two-step: a destination for the records, then the subspace name typed exactly.
+    if (req.method === 'DELETE')
+      return res.json(await deleteSpace(workspace, user, 'subspace', req.body));
     const name = stringField(req.body.name, 'subspace name', 100, true);
     if (workspace.subspaces?.some((space) => space.name.toLowerCase() === name.toLowerCase()))
       throw new HttpError(409, 'A subspace with this name already exists.');

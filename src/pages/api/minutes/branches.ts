@@ -11,6 +11,7 @@ import {
 import { branchAccess, isHeadquarters } from '@/lib/minutes/permissions';
 import { stringField } from '@/lib/minutes/validation';
 import { BranchError, validateBranchChange } from '@/lib/minutes/branches';
+import { deleteSpace } from '@/lib/minutes/spaceDeletion';
 
 export default async function handler(
   req: NextApiRequest,
@@ -18,8 +19,8 @@ export default async function handler(
 ) {
   try {
     const user = await authenticated(req, res);
-    if (!['POST', 'PATCH'].includes(req.method || ''))
-      return methodNotAllowed(res, ['POST', 'PATCH']);
+    if (!['POST', 'PATCH', 'DELETE'].includes(req.method || ''))
+      return methodNotAllowed(res, ['POST', 'PATCH', 'DELETE']);
     const { workspace, member } = await scopedWorkspace(
       req.body.workspaceId,
       user.id
@@ -29,6 +30,12 @@ export default async function handler(
         403,
         'Only organizations have branches.'
       );
+    // Only headquarters deletes, in two steps: a destination for the records, then the name typed exactly.
+    if (req.method === 'DELETE') {
+      if (!isHeadquarters(member))
+        throw new HttpError(403, 'Only headquarters can delete a branch.');
+      return res.json(await deleteSpace(workspace, user, 'branch', req.body));
+    }
     const revision = workspace.branchRevision || 0;
     if (
       req.body.branchRevision !== undefined &&

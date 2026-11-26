@@ -11,6 +11,8 @@ export interface ViewContext {
   identity: Identity;
   workspace: Workspace;
   member: Member | undefined;
+  /** Everyone in the workspace you may look up by email (the demo keeps the full sample here). */
+  allMembers: Member[];
   busy: boolean;
   run: (operation: () => Promise<void>) => Promise<void>;
   notify: (message: string) => void;

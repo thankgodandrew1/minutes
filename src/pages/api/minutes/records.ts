@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import RecordModel from '@/models/MinutesRecord';
+import { createInSpace } from '@/lib/minutes/scopedCreation';
 import {
   authenticated,
   apiError,
@@ -112,14 +113,21 @@ export default async function handler(
         history: [],
         reviewNote: '',
       };
-      const created = await RecordModel.create({
+      const document = {
         ...initial,
         history: [historyEvent(initial, user, 'Created draft', now)],
-      });
+      };
+      const result = branchId || subspaceId
+        ? await createInSpace(workspace.id, user.id, branchId, subspaceId, async (session, current, currentMember) => {
+            validateAssignees(content.actions, current, branchId, subspaceId);
+            const [created] = await RecordModel.create([document], { session });
+            return { created, currentMember };
+          })
+        : { created: await RecordModel.create(document), currentMember: member };
       return res.status(201).json({
         record: recordForReader(
-          created.toObject() as unknown as MinutesRecord,
-          member
+          result.created.toObject() as unknown as MinutesRecord,
+          result.currentMember
         ),
       });
     }

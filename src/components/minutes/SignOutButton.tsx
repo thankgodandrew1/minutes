@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth/client';
+import { Dialog } from './shared';
+
+/** Signing out asks first, wherever the button appears. */
 export default function SignOutButton({
   children,
   className,
@@ -7,6 +10,7 @@ export default function SignOutButton({
   children: ReactNode;
   className?: string;
 }) {
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function signOut() {
@@ -18,6 +22,7 @@ export default function SignOutButton({
       window.location.assign('/login');
     } catch {
       setBusy(false);
+      setAsking(false);
       setError('Sign-out failed. Please try again.');
     }
   }
@@ -26,7 +31,7 @@ export default function SignOutButton({
       <button
         type="button"
         className={className}
-        onClick={signOut}
+        onClick={() => setAsking(true)}
         disabled={busy}
         aria-label="Sign out"
       >
@@ -36,6 +41,23 @@ export default function SignOutButton({
         <span role="alert" className="mn-signout-error">
           {error}
         </span>
+      )}
+      {asking && (
+        <Dialog title="Sign out of Minutes?" onClose={() => setAsking(false)} small eyebrow="PLEASE CONFIRM">
+          <div className="mn-confirm">
+            <div className="mn-confirm-message">
+              You will need your email address and password to sign back in.
+            </div>
+            <div className="mn-dialog-footer">
+              <button type="button" className="mn-button mn-secondary" onClick={() => setAsking(false)}>
+                Stay signed in
+              </button>
+              <button type="button" className="mn-button mn-danger" disabled={busy} onClick={signOut}>
+                {busy ? 'Signing out…' : 'Sign out'}
+              </button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </>
   );
