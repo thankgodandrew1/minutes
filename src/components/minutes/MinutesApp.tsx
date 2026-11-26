@@ -19,6 +19,7 @@ import MemoriesView, { type MemoryActions, type MemoryDocument, type MemoryItem 
 import FavoritesView, { type FavoriteQuote } from './FavoritesView';
 import BriefingView from './BriefingView';
 import { projectBriefing, sortBriefing, type BriefingData } from '@/lib/minutes/briefing';
+import { canProposeCorrection, correctionLink, type CorrectionLink } from '@/lib/minutes/corrections';
 import { summarizeLikes, type FavoriteEntry, type FavoriteKind, type LikeSummary } from '@/lib/minutes/favorites';
 import ProfileView from './ProfileView';
 import AttachmentsPanel from './AttachmentsPanel';
@@ -229,6 +230,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     'create' | 'workspace' | 'branch' | 'subspace' | 'invite' | 'permissions' | null
   >(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [correctionLinks, setCorrectionLinks] = useState<{ source: CorrectionLink | null; correction: CorrectionLink | null; trail: CorrectionLink[] } | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [showCorrectionForm, setShowCorrectionForm] = useState(false);
   const [pendingRecord, setPendingRecord] = useState<{ workspaceId: string; recordId: string } | null>(null);
   const [taskProgress, setTaskProgress] = useState<{ actionId: string; userId: string; done: boolean }[]>([]);
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
@@ -373,6 +377,28 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const active = scoped.filter((r) => r.publication !== 'archived');
   const pending = active.filter((r) => r.approval === 'pending');
   const selected = records.find((r) => r.id === selectedId);
+  useEffect(() => {
+    setCorrectionLinks(null);
+    setShowCorrectionForm(false);
+    setCorrectionReason('');
+    if (!selectedId || !workspaceId) return;
+    if (demo) {
+      const record = records.find((item) => item.id === selectedId);
+      const actor = fullWorkspace && membership(fullWorkspace, identity.id);
+      const source = records.find((item) => item.id === record?.correctionOfId && actor && canRead(item, actor));
+      const correction = records.find((item) => item.correctionOfId === selectedId && actor && canRead(item, actor));
+      setCorrectionLinks({ source: source ? correctionLink(source) : null, correction: correction ? correctionLink(correction) : null,
+        trail: [source, record, correction].filter((item): item is MinutesRecord => !!item).map(correctionLink) });
+      return;
+    }
+    let active = true;
+    request(`corrections?workspaceId=${encodeURIComponent(workspaceId)}&recordId=${encodeURIComponent(selectedId)}`)
+      .then((data) => { if (active) setCorrectionLinks({ source: data.source || null, correction: data.correction || null, trail: data.trail || [] }); })
+      .catch(() => { if (active) setCorrectionLinks({ source: null, correction: null, trail: [] }); });
+    return () => { active = false; };
+    // The selected record is already present when its ID changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, selectedId, workspaceId, demoActorId]);
   const recordAttachments: AttachmentItem[] = selected
     ? demo ? demoAttachments.filter((item) => item.recordId === selected.id) : attachments
     : [];
@@ -1359,6 +1385,30 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       );
     });
   }
+  async function proposeCorrection() {
+    if (!selected || !member || demo || !canProposeCorrection(selected, member)) return;
+    const reason = correctionReason.trim();
+    if (reason.length < 10 || reason.length > 1000) {
+      setError('Explain the correction in 10 to 1000 characters.');
+      return;
+    }
+    if (!(await confirm({
+      title: `Create a correction draft for “${selected.title}”?`,
+      message: 'The approved record will stay unchanged. The new draft will be private until it is reviewed and deliberately published.',
+      confirmLabel: 'Create correction draft',
+    }))) return;
+    await run(async () => {
+      const result = await request('corrections', 'POST', {
+        workspaceId,
+        recordId: selected.id,
+        reason,
+      });
+      const record = result.record as MinutesRecord;
+      setRecords((all) => [record, ...all]);
+      setSelectedId(record.id);
+      setNotice('Correction draft created. Edit the copied record, then submit it for review.');
+    });
+  }
   /** A personal space has no reviewer: finalizing submits and approves in one step, locking the content. */
   async function finalizeRecord() {
     if (!selected || !member) return;
@@ -1551,6 +1601,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     const lines = [
       '# ' + record.title,
       '',
+      ...(record.correctionOfId ? [`Correction of record: ${record.correctionOfId}`, `Reason: ${record.correctionReason || 'See linked source record.'}`, ''] : []),
+      ...(correctionLinks?.correction?.approval === 'approved' && correctionLinks.correction.publication === 'published'
+        ? [`A later published correction exists: ${correctionLinks.correction.title} (${correctionLinks.correction.id})`, ''] : []),
       kind.noun + ' · ' + formatDate(record.date, true) + (record.venue ? ' · ' + record.venue : ''),
       '',
       'Approval: ' + approvalLabels[record.approval] + ' | Publication: ' + publicationLabels[record.publication] + ' | Visibility: ' + visibilityLabels[record.visibility],
@@ -3237,6 +3290,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             workspace={workspace}
             scopeLabel={selected.branchId ? `${branchLabel(selected.branchId)} branch` : selected.subspaceId ? subspaceLabel(selected.subspaceId) : workspace.kind === 'organization' ? 'Headquarters' : workspace.kind === 'group' ? 'Family & group' : 'Personal record'}
             memberName={(id) => workspace.members.find((person) => person.userId === id)?.name || 'Former member'}
+            laterCorrection={correctionLinks?.correction}
           />
         )}
         {selected && !editing && (
@@ -3268,6 +3322,52 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   <dd>{audienceLabel(selected.visibility)}</dd>
                 </div>
               </dl>
+              {(selected.correctionOfId || correctionLinks?.correction) && (
+                <section className="mn-correction-trail" aria-label="Record correction trail">
+                  <strong>History thread</strong>
+                  <p>Follow the original record and its corrections. Approved content stays intact at every step.</p>
+                  {correctionLinks && <ol>
+                    {correctionLinks.trail.map((item, index) => {
+                      const latestPublished = [...correctionLinks.trail].reverse().find((entry) =>
+                        entry.approval === 'approved' && entry.publication === 'published')?.id;
+                      return <li key={item.id} className={item.id === selected.id ? 'mn-current' : ''}>
+                        <span>{index === 0 ? (item.isCorrection ? 'First visible version' : 'Original') : `Correction ${index}`}{item.id === latestPublished ? ' · Latest published' : ''}</span>
+                        {item.id === selected.id ? <strong>{item.title}</strong> :
+                          <button type="button" onClick={() => setSelectedId(item.id)}>{item.title} <FiChevronRight /></button>}
+                        {index > 0 && item.correctionReason && <small>Reason: {item.correctionReason}</small>}
+                        <small>{approvalLabels[item.approval]} · {publicationLabels[item.publication]}{item.createdAt ? ` · Proposed ${new Date(item.createdAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos' })}` : ''}</small>
+                      </li>;
+                    })}
+                  </ol>}
+                  {selected.correctionOfId && correctionLinks?.source &&
+                    selected.visibility !== correctionLinks.source.visibility &&
+                    <p>Before publication, an administrator must set this correction’s audience to {audienceLabel(correctionLinks.source.visibility).toLowerCase()}.</p>}
+                </section>
+              )}
+              {!demo && member && correctionLinks && !correctionLinks.correction &&
+                canProposeCorrection(selected, member) && (
+                  <section className="mn-correction-proposal">
+                    {!showCorrectionForm ? (
+                      <button type="button" className="mn-button mn-secondary" onClick={() => setShowCorrectionForm(true)}>
+                        <FiEdit3 /> Propose a correction
+                      </button>
+                    ) : (
+                      <>
+                        <label>Why is this record being corrected?
+                          <textarea value={correctionReason} maxLength={1000} rows={3}
+                            onChange={(event) => setCorrectionReason(event.target.value)}
+                            placeholder="Explain the error or new evidence for reviewers and future readers." />
+                        </label>
+                        <p>The original stays intact. The new draft starts private and needs an actual content change before review.</p>
+                        <div>
+                          <button type="button" className="mn-button mn-secondary" onClick={() => setShowCorrectionForm(false)}>Cancel</button>
+                          <button type="button" className="mn-button mn-primary" disabled={busy || correctionReason.trim().length < 10}
+                            onClick={proposeCorrection}>Create correction draft</button>
+                        </div>
+                      </>
+                    )}
+                  </section>
+                )}
               {selected.reviewNote && (
                 <div className="mn-review-feedback">
                   <strong>Requested changes</strong>
@@ -3511,9 +3611,12 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 {member && canAct(selected, member, 'publish') && (
                   <button
                     className="mn-button mn-primary"
-                    disabled={busy || publishVisibility !== selected.visibility}
+                    disabled={busy || publishVisibility !== selected.visibility ||
+                      (!!selected.correctionOfId && !!correctionLinks?.source && selected.visibility !== correctionLinks.source.visibility)}
                     title={
-                      publishVisibility !== selected.visibility
+                      selected.correctionOfId && correctionLinks?.source && selected.visibility !== correctionLinks.source.visibility
+                        ? 'Match the original record’s audience before publishing this correction.'
+                        : publishVisibility !== selected.visibility
                         ? 'Save the selected audience first.'
                         : `Publish to ${audienceLabel(selected.visibility).toLowerCase()}`
                     }

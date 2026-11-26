@@ -65,6 +65,10 @@ export default function BriefingView({
           {data.decisions.map((item) => <article className="mn-briefing-card" key={`${item.workspaceId}:${item.recordId}`}>
             <span className="mn-briefing-kicker">APPROVED DECISION</span>
             <p className="mn-briefing-decision">{item.text}</p>
+            {item.correctionId && <button type="button" className="mn-briefing-correction"
+              onClick={() => onOpenRecord(item.workspaceId, item.correctionId!)}>
+              This decision has a published correction. Read the newer record <FiArrowRight />
+            </button>}
             {item.actionTotal > 0 && <div className="mn-briefing-pulse">
               <div className="mn-briefing-pulse-label"><span>Follow-through</span><strong>{item.actionDone}/{item.actionTotal} actions complete</strong></div>
               <div className="mn-briefing-pulse-track" aria-label={`${item.actionDone} of ${item.actionTotal} actions complete`}>

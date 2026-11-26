@@ -15,7 +15,7 @@ Open **http://localhost:3000/login?mode=signup** to create an account. Verify it
 
 Authentication is managed inside Minutes with **Better Auth and MongoDB**. Auth0 has been removed. Registration, email verification, login, password recovery, database sessions, sign-out, CSRF checks, and database-backed rate limits are implemented. See [authentication setup and production requirements](docs/AUTHENTICATION.md).
 
-The home page offers a clearly labelled demo when signed out, covering every feature: an organization with nested branches and branch administrators, a family group with private subspaces, a personal space, records in every approval state with full histories, assigned tasks, goals, scheduled quotes, and photos and a video in Memories. **View as** switches between the sample people (owner, headquarters, branch administrator, secretary, subspace member) so visitors can see the permission rules from each side. Demo changes, including uploaded files, stay in this browser (localStorage and IndexedDB) and are never uploaded; **Reset the demo** restores the sample. Demo dates are relative to today. Demo public records do not have shareable public URLs.
+The home page offers a clearly labelled demo when signed out, covering the core pilot workflow: an organization with nested branches and branch administrators, a family group with private subspaces, a personal space, records in every approval state with full histories, assigned tasks, goals, scheduled quotes, and photos and a video in Memories. **View as** switches between the sample people (owner, headquarters, branch administrator, secretary, subspace member) so visitors can see the permission rules from each side. Demo changes, including uploaded files, stay in this browser (localStorage and IndexedDB) and are never uploaded; **Reset the demo** restores the sample. Demo dates are relative to today. Demo public records do not have shareable public URLs.
 
 ## Pilot behavior
 
@@ -37,6 +37,7 @@ The home page offers a clearly labelled demo when signed out, covering every fea
 - **Branches** and **Subspaces** each show their people: administrators can change access, add existing members, or invite someone by email straight into one branch or subspace. Branch and subspace administrators can invite into the spaces they run.
 - **Memories** (photos and videos shared from readable records) and **your profile** are views inside the app. Files attached to one record appear as one album: opening it gives a carousel (arrows, arrow keys, swipe or thumbnails) through its photos and videos, then the record’s documents, which can be downloaded. Documents only travel with a record that has shared photos or videos, and only to people who can read that record.
 - **Your briefing** brings approved decisions and your assigned open actions together across workspaces. Each decision links to its original record and shows how many linked actions are complete or overdue. The server applies current workspace and branch permissions before returning results. This pilot view returns recent results in bounded batches; use a decision search to narrow older records.
+- **Correction threads** let an authorized writer propose a new private record from an approved, published source. The copied record must materially change before submission, then follows the usual approval and publication steps. The source and its tasks stay intact; publication requires the same space and audience. Readers can follow a permission-checked history thread, and public corrections link both public pages. A source currently allows one correction proposal; continue or revise that proposal instead of opening a competing branch.
 - **Meeting minutes** and **event or historical records** have different forms. An event asks what happened, when and where, who hosted, who was there and its highlights, with photos up front; the programme and follow-ups are optional. Both kinds share the same review, history, audiences and print layout, each in its own words. **Quotes** has its own page; owners schedule them and they appear on the overview.
 - **Print / PDF** produces a formal A4 minutes document: letterhead, reference number, numbered sections and resolutions, action-item table, approval line, signature blocks, and a DRAFT watermark until approved. Markdown export is also available.
 
@@ -53,6 +54,7 @@ npm run test:uploads
 npm run test:spaces
 npm run test:favorites
 npm run test:briefing
+npm run test:corrections
 npm run test:smoke
 npm run typecheck
 npm run build

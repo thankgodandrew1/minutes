@@ -40,12 +40,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const decisionRecords = rawDecisions as unknown as MinutesRecord[];
       const actionRecords = rawActions as unknown as MinutesRecord[];
       const recordIds = Array.from(new Set([...decisionRecords, ...actionRecords].map((record) => record.id)));
-      const progress = recordIds.length
-        ? await ProgressModel.find({ workspaceId: workspace.id, recordId: { $in: recordIds } })
+      const [progress, corrections] = await Promise.all([
+        recordIds.length ? ProgressModel.find({ workspaceId: workspace.id, recordId: { $in: recordIds } })
           .select('recordId actionId userId done -_id').lean() as unknown as { recordId: string; actionId: string; userId: string; done: boolean }[]
-        : [];
+          : [],
+        decisionRecords.length ? RecordModel.find({ $and: [access, published,
+          { correctionOfId: { $in: decisionRecords.map((record) => record.id) } }] })
+          .select(SOURCE_FIELDS + ' correctionOfId').lean() as unknown as MinutesRecord[] : [],
+      ]);
       return {
-        data: projectBriefing(workspace, user.id, decisionRecords, actionRecords, progress, query),
+        data: projectBriefing(workspace, user.id, decisionRecords, actionRecords, progress, query, corrections),
         limited: decisionRecords.length === PER_SPACE_LIMIT || actionRecords.length === PER_SPACE_LIMIT,
       };
     }));
