@@ -17,6 +17,8 @@ import GoalsView from './GoalsView';
 import QuotesView, { QuoteBanner, isShowing, type QuoteItem } from './QuotesView';
 import MemoriesView, { type MemoryActions, type MemoryDocument, type MemoryItem } from './MemoriesView';
 import FavoritesView, { type FavoriteQuote } from './FavoritesView';
+import BriefingView from './BriefingView';
+import { projectBriefing, sortBriefing, type BriefingData } from '@/lib/minutes/briefing';
 import { summarizeLikes, type FavoriteEntry, type FavoriteKind, type LikeSummary } from '@/lib/minutes/favorites';
 import ProfileView from './ProfileView';
 import AttachmentsPanel from './AttachmentsPanel';
@@ -47,6 +49,7 @@ import {
   FiChevronDown,
   FiChevronRight,
   FiClock,
+  FiCompass,
   FiDownload,
   FiEdit3,
   FiFileText,
@@ -146,6 +149,7 @@ type View =
   | 'memories'
   | 'quotes'
   | 'favorites'
+  | 'briefing'
   | 'profile'
   | 'settings';
 const viewNames: Record<View, string> = {
@@ -162,6 +166,7 @@ const viewNames: Record<View, string> = {
   memories: 'Memories',
   quotes: 'Quotes',
   favorites: 'Favorites',
+  briefing: 'Your briefing',
   profile: 'Your profile',
   settings: 'Workspace settings',
 };
@@ -244,6 +249,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [demoFavorites, setDemoFavorites] = useState<FavoriteEntry[]>(initialDemo?.favorites || []);
   const [favoriteData, setFavoriteData] = useState<{ memories: MemoryItem[]; quotes: FavoriteQuote[] }>({ memories: [], quotes: [] });
   const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [briefingData, setBriefingData] = useState<BriefingData>({ decisions: [], actions: [] });
+  const [briefingQuery, setBriefingQuery] = useState('');
+  const [briefingLoading, setBriefingLoading] = useState(false);
+  const [briefingLimited, setBriefingLimited] = useState(false);
   const pendingLikes = useRef(new Set<string>());
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState<RecordContent>(emptyContent);
@@ -278,6 +287,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     () => (demo && fullWorkspace ? workspaceForMember(fullWorkspace, identity.id) : fullWorkspace),
     [demo, fullWorkspace, identity.id]
   );
+  const demoBriefing = useMemo<BriefingData>(() => {
+    if (!demo) return { decisions: [], actions: [] };
+    const pages = workspaces
+      .filter((space) => !!membership(space, identity.id))
+      .map((space) => projectBriefing(space, identity.id, records, records, demoTaskProgress, briefingQuery));
+    return sortBriefing({
+      decisions: pages.flatMap((page) => page.decisions),
+      actions: pages.flatMap((page) => page.actions),
+    });
+  }, [demo, workspaces, identity.id, records, demoTaskProgress, briefingQuery]);
   useEffect(() => {
     if (demo || !workspaceId) return;
     setQuotes([]);
@@ -389,7 +408,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ? isHQ || workspace.branches.length > 0
     : workspace?.kind === 'group' ? isHQ || (workspace.subspaces || []).length > 0 : false;
   const allowedViews = new Set<View>([
-    'overview', 'records', 'memories', 'quotes', 'favorites', 'actions', 'goals', 'settings', 'profile',
+    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'actions', 'goals', 'settings', 'profile',
     ...(canWriteAnywhere || scoped.some((r) => r.authorId === identity.id && r.publication === 'draft') ? (['drafts'] as View[]) : []),
     ...(isReviewer ? (['approvals'] as View[]) : []),
     ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
@@ -643,6 +662,22 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       .finally(() => { if (!cancelled) setFavoritesLoading(false); });
     return () => { cancelled = true; };
   }, [demo, view]);
+  useEffect(() => {
+    if (demo || view !== 'briefing') return;
+    let cancelled = false;
+    setBriefingLoading(true);
+    const timer = setTimeout(() => {
+      request(`briefing?q=${encodeURIComponent(briefingQuery)}`)
+        .then((data) => {
+          if (cancelled) return;
+          setBriefingData({ decisions: data.decisions || [], actions: data.actions || [] });
+          setBriefingLimited(data.limited === true);
+        })
+        .catch((e) => { if (!cancelled) setError(e.message); })
+        .finally(() => { if (!cancelled) setBriefingLoading(false); });
+    }, briefingQuery ? 250 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [demo, view, briefingQuery]);
   const demoMemories: MemoryItem[] = demo
     ? demoAttachments.filter((item) => item.shareInMemories && isMedia(item.mime)).flatMap((item) => {
         const space = workspaces.find((entry) => entry.id === item.workspaceId);
@@ -1546,6 +1581,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ['memories', FiHeart],
     ['quotes', FiMessageCircle],
     ['favorites', FiStar],
+    ['briefing', FiCompass],
   ];
   const management: [View, typeof FiGrid][] = [
     ['branches', FiLayers],
@@ -1910,7 +1946,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             <div className="mn-page-heading">
               <div>
                 <span className="mn-eyebrow">
-                  {['memories', 'profile', 'favorites'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
+                  {['memories', 'profile', 'favorites', 'briefing'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
                 </span>
                 <h1>
                   {view === 'overview'
@@ -1940,12 +1976,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                       ? 'Words to carry through the week.'
                                       : view === 'favorites'
                                         ? 'The memories and quotes you love.'
+                                        : view === 'briefing'
+                                          ? 'Approved decisions, their follow-through, and your next steps.'
                                       : view === 'profile'
                                         ? 'Your work and your places in Minutes.'
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
@@ -2667,6 +2705,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     />
                   );
                 })()}
+                {view === 'briefing' && (
+                  <BriefingView
+                    data={demo ? demoBriefing : briefingData}
+                    query={briefingQuery}
+                    onQueryChange={setBriefingQuery}
+                    loading={!demo && briefingLoading}
+                    limited={!demo && briefingLimited}
+                    onOpenRecord={openRecordIn}
+                  />
+                )}
                 {view === 'profile' && (
                   <ProfileView demo={demo} identity={identity} workspaces={workspaces} currentWorkspaceId={workspaceId}
                     records={demo ? records.filter((record) => { const space = workspaces.find((entry) => entry.id === record.workspaceId); const person = space && membership(space, identity.id); return !!person && canRead(record, person); }) : scoped}

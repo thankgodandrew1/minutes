@@ -206,6 +206,9 @@ export async function pilotFixtures(label) {
           .deleteMany({ email: { $in: emails } });
       if (workspaceIds.length) {
         await db
+          .collection('minutes_task_progress')
+          .deleteMany({ workspaceId: { $in: workspaceIds } });
+        await db
           .collection('minutes_goals')
           .deleteMany({ workspaceId: { $in: workspaceIds } });
         await db
