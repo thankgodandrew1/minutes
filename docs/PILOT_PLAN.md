@@ -22,12 +22,14 @@ The pilot proves the defining workflow: a branch creates minutes, submits them t
 - Start with fixed role presets. A custom role builder, configurable permission grants and arbitrary record-specific sharing follow the pilot.
 - Approval (`draft`, `pending`, `approved`, `changes_requested`), publication (`draft`, `published`, `archived`) and visibility (`private`, `branch`, `workspace`, `public`) are independent fields.
 - Owners and headquarters administrators have explicit oversight of all workspace records. Branch administrators see their branch's non-private drafts. Ordinary members see published records allowed by their audience.
-- Approved content is locked. A future correction workflow must create a new approved version instead of silently modifying a historical decision.
+- Approved content is locked. A correction creates a linked record and follows review and publication without silently modifying the historical decision.
 - Record writes compare revision numbers atomically. Record content snapshots and workflow events are retained in history.
 - Invitations use expiring, hashed tokens. Accepting one atomically adds the verified email's user and consumes the invitation in the workspace document.
 - Public pages query only approved, published, explicitly public records, without returning private IDs, member lists or revision history. Responses are not cached, so unpublishing removes subsequent public access.
 
 ## Included now
+
+**Post-approval corrections:** an authorized writer can propose a separate private correction to an approved, published record. It must change substantive content, pass the existing review flow, and match the source audience before publication. Original content and assignments remain untouched. A visible history thread and public-page links connect published versions; the briefing marks corrected decisions. See [the next-horizon review](MINUTES_NEXT_HORIZON_2026-11-26.md).
 
 **Implementation choices 7–11 verified locally:** the MongoDB read filter and permission checks are proven to agree for every role, branch scope and record state, and all record responses hide history from unauthorized readers. Approved content is locked by both the permission policy and the atomic database write. Stale writes always return 409, and revisions must be stated. Headquarters can list, reissue and revoke invitations; acceptance remains atomic and verified-email-only, and invitation writes check the administrator's current role. Public pages and their data route return content fields only and are never cached. All 19 connected integrity checks passed, alongside the existing workflow (15), branch (20), authentication (13) and smoke suites. See [access and integrity details](ACCESS_AND_INTEGRITY.md).
 
@@ -55,4 +57,4 @@ The newer workspace, tasks, media and goals expansion is tracked in [MVP expansi
 
 ## Deferred
 
-Automatic email delivery, extra OAuth providers, billing, realtime coediting, AI transcription, custom roles, explicit-person record shares, ownership transfer, post-approval corrections, restoration of archived records, global public discovery, analytics, timelines and a standalone administrative audit log. Old journals and quotes are preserved as legacy features rather than expanded.
+Automatic email delivery, extra OAuth providers, billing, realtime coediting, AI transcription, custom roles, explicit-person record shares, ownership transfer, correction withdrawal/reassignment, restoration of archived records, global public discovery, analytics, broader cross-record timelines and a standalone administrative audit log. Old journals and quotes are preserved as legacy features rather than expanded.

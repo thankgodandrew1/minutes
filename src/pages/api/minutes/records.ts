@@ -27,6 +27,7 @@ import {
 } from '@/lib/minutes/workflow';
 import type { MinutesRecord, RecordAction } from '@/lib/minutes/types';
 import { subspaceAccess } from '@/lib/minutes/permissions';
+import { hasMatchingCorrectionAudience, hasSubstantiveCorrection } from '@/lib/minutes/corrections';
 
 function validateAssignees(actions: MinutesRecord['actions'], workspace: import('@/lib/minutes/types').Workspace, branchId: string | null, subspaceId?: string | null) {
   for (const action of actions)
@@ -150,6 +151,15 @@ export default async function handler(
       );
     const action = req.body.action as RecordAction;
     const changes = workflowChanges(record, member, action, req.body);
+    if (record.correctionOfId && (action === 'submit' || action === 'publish')) {
+      const source = await RecordModel.findOne({ workspaceId: workspace.id, id: record.correctionOfId }).lean() as unknown as MinutesRecord | null;
+      if (!source || source.approval !== 'approved')
+        throw new HttpError(409, 'The source record is unavailable or no longer approved.');
+      if (action === 'submit' && !hasSubstantiveCorrection(source, record))
+        throw new HttpError(400, 'Change the copied record before submitting its correction.');
+      if (action === 'publish' && !hasMatchingCorrectionAudience(source, record))
+        throw new HttpError(400, 'A correction must have the same audience and space as its source before publication.');
+    }
     if (action === 'save' && changes.actions)
       validateAssignees(changes.actions, workspace, record.branchId, record.subspaceId);
     const next = { ...record, ...changes };

@@ -16,6 +16,8 @@ const stateSchema = new Schema(
 const schema = new Schema(
   {
     id: { type: String, required: true, unique: true },
+    correctionOfId: { type: String },
+    correctionReason: { type: String, maxlength: 1000 },
     workspaceId: { type: String, required: true, index: true },
     branchId: { type: String, default: null },
     subspaceId: { type: String, default: null },
@@ -81,5 +83,9 @@ schema.index({ publication: 1, approval: 1, visibility: 1 });
 schema.index({ workspaceId: 1, branchId: 1, updatedAt: -1 });
 schema.index({ workspaceId: 1, subspaceId: 1, updatedAt: -1 });
 schema.index({ workspaceId: 1, authorId: 1 });
+schema.index({ workspaceId: 1, correctionOfId: 1 }, {
+  unique: true,
+  partialFilterExpression: { correctionOfId: { $type: 'string' } },
+});
 export default mongoose.models.MinutesRecord ||
   mongoose.model('MinutesRecord', schema);

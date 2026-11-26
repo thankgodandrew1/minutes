@@ -79,6 +79,8 @@ export interface RecordVersion {
 }
 export interface MinutesRecord extends RecordContent {
   id: string;
+  correctionOfId?: string;
+  correctionReason?: string;
   workspaceId: string;
   branchId: string | null;
   subspaceId?: string | null;

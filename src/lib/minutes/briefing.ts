@@ -14,6 +14,7 @@ export interface BriefingSource {
 
 export interface DecisionBrief extends BriefingSource {
   text: string;
+  correctionId?: string;
   actionTotal: number;
   actionDone: number;
   actionOverdue: number;
@@ -60,7 +61,8 @@ export function projectBriefing(
   decisionRecords: MinutesRecord[],
   actionRecords: MinutesRecord[],
   progress: Progress[] = [],
-  query = ''
+  query = '',
+  successors: MinutesRecord[] = []
 ): BriefingData {
   const member = membership(workspace, viewerId);
   if (!member) return { decisions: [], actions: [] };
@@ -76,6 +78,7 @@ export function projectBriefing(
     if (!allowed(record) || !record.decisions?.trim() ||
       (needle && !`${record.title} ${record.decisions}`.toLocaleLowerCase().includes(needle))) return [];
     const raw = record.decisions.trim();
+    const correction = successors.find((item) => item.correctionOfId === record.id && allowed(item));
     const actions = record.actions || [];
     const isDone = (action: MinutesRecord['actions'][number]) =>
       action.done || (!!action.assigneeIds?.length && action.assigneeIds.every((id) =>
@@ -83,6 +86,7 @@ export function projectBriefing(
     return [{
       ...sourceOf(workspace, visible, record),
       text: raw.length > 1600 ? `${raw.slice(0, 1599)}…` : raw,
+      ...(correction ? { correctionId: correction.id } : {}),
       actionTotal: actions.length,
       actionDone: actions.filter(isDone).length,
       actionOverdue: actions.filter((action) => !isDone(action) && !!action.dueDate && action.dueDate < today).length,

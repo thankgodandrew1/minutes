@@ -10,7 +10,8 @@ import {
   PUBLIC_RECORD_FIELDS,
   publicRecordCriteria,
 } from '@/lib/minutes/permissions';
-export default function PublicRecord({ record }: { record: RecordContent }) {
+type PublicCorrection = { href: string; title: string; reason?: string; direction: 'newer' | 'earlier' };
+export default function PublicRecord({ record, correction }: { record: RecordContent; correction?: PublicCorrection }) {
   return (
     <div className="mn-app mn-public-page">
       <Head>
@@ -32,6 +33,11 @@ export default function PublicRecord({ record }: { record: RecordContent }) {
       <article className="mn-public-document">
         <span className="mn-eyebrow">{kindOf(record.type).noun.toUpperCase()} · PUBLISHED & APPROVED</span>
         <h1>{record.title}</h1>
+        {correction && <aside className="mn-public-correction">
+          <strong>{correction.direction === 'newer' ? 'A correction was published later' : 'This record corrects an earlier record'}</strong>
+          {correction.reason && <p>Reason: {correction.reason}</p>}
+          <Link href={correction.href}>{correction.direction === 'newer' ? 'Read the correction' : 'Read the original'}: {correction.title}</Link>
+        </aside>}
         <p className="mn-public-date">
           {new Date(`${record.date}T12:00:00`).toLocaleDateString('en-GB', {
             day: 'numeric',
@@ -90,10 +96,21 @@ export const getServerSideProps: GetServerSideProps = async ({
     id: params.id,
     ...publicRecordCriteria,
   })
-    .select(PUBLIC_RECORD_FIELDS)
+    .select(`${PUBLIC_RECORD_FIELDS} id workspaceId correctionOfId correctionReason`)
     .lean();
   if (!record) return { notFound: true };
-  const safe = JSON.parse(JSON.stringify(record));
+  const raw = JSON.parse(JSON.stringify(record));
+  const { id, workspaceId, correctionOfId, correctionReason, ...safe } = raw;
   safe.actions = (safe.actions || []).map(({ assigneeIds, ...action }: { assigneeIds?: string[]; [key: string]: unknown }) => action);
-  return { props: { record: safe } };
+  const related = (correctionOfId
+    ? await RecordModel.findOne({ id: correctionOfId, workspaceId, ...publicRecordCriteria }).select('id title -_id').lean()
+    : await RecordModel.findOne({ correctionOfId: id, workspaceId, ...publicRecordCriteria }).select('id title correctionReason -_id').lean()) as
+      { id: string; title: string; correctionReason?: string } | null;
+  const correction = related ? {
+    href: `/public/${related.id}`,
+    title: related.title,
+    ...(correctionOfId ? { reason: correctionReason } : { reason: related.correctionReason }),
+    direction: correctionOfId ? 'earlier' : 'newer',
+  } : null;
+  return { props: { record: safe, ...(correction ? { correction } : {}) } };
 };

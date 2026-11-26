@@ -14,11 +14,24 @@ The briefing deliberately uses deterministic database retrieval, with no externa
 
 ## Research and design direction
 
-1. **A source trail for every answer.** W3C PROV-O models entities, activities and agents as provenance. Minutes should keep each synthesized answer connected to the exact record and revision that supports it. The implemented briefing starts with source links; a later correction feature should preserve the original and explicitly mark a superseding record. [W3C PROV-O](https://www.w3.org/TR/prov-o/)
+1. **A source trail for every answer.** W3C PROV-O models entities, activities and agents as provenance, including an explicit revision relationship. Minutes now links corrections to their original approved records and displays the visible chain. A future synthesized answer should cite the exact record and revision that supports it. [W3C PROV-O](https://www.w3.org/TR/prov-o/)
 2. **Permission-first assistance.** The NIST Generative AI Profile frames oversight and risk management as core concerns, while OWASP identifies sensitive-data exposure as a failure mode for generative systems. A future natural-language assistant should retrieve only authorized records before generation, cite each answer, reject unsupported claims, and remain opt-in at the workspace level. Access checks must stay on the server and be tested with hidden-branch cases. [NIST AI RMF Generative AI Profile](https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence), [OWASP Sensitive Data Exposure](https://genai.owasp.org/glossary/sensitive-data-exposure/)
-3. **Find a decision through time.** Add an explicit correction or supersession link, followed by a timeline of the original decision, actions, goals, later records, and related media. This could become Minutes' distinctive “what happened next?” journey. Corrections must remain visible as additions, with a clear current version, rather than silently replacing approved history.
+3. **Find a decision through time.** The correction thread now shows the original, later corrections, and the latest published version without rewriting the old record. The next step is a fuller “what happened next?” journey linking actions, goals, later records, and related media with explicit, reviewed relationships.
 4. **Scale discovery after the pilot.** MongoDB's documented text-search options offer a path beyond bounded regex matching. Evaluate Atlas Search or a compatible index only after measuring the pilot's record volume and retrieval needs; add cursor pagination and filters for workspace, date, audience, and record type. [MongoDB text search documentation](https://www.mongodb.com/docs/manual/text-search/)
-5. **Make trust visible.** Show decision source, approval date, audience, and whether later correction exists. Add a durable audit timeline for membership, publication, deletion, and restoration. Treat publication to a wider audience as an explicit event. The next implementation priority is correction and supersession, followed by a review inbox.
+5. **Make trust visible.** The source record, correction reason, workflow state, audience, and published successor are visible to authorized readers. Add a durable audit timeline for membership, publication, deletion, and restoration. Treat publication to a wider audience as an explicit event. The next implementation priority is a review inbox.
+
+## A larger idea: a human history map
+
+Minutes could become a navigable map of **what people decided, why, and what followed** across families, organizations, and generations. Each node would be a real record, decision, goal, action, or memory; each connection would state who made it, when, and why. A person looking at a decades-old family choice could trace its source, a later correction, the work it caused, and the memories it left. The correction thread is the first narrow version of this: a verifiable path through time rather than an AI-written story that might invent causality.
+
+The map must distinguish **recorded relationships** from inferred ones. A later record should never be labelled an outcome of an earlier decision merely because its text looks similar. Any AI-suggested connection would need a human reviewer, a citation to both records, and the current viewer's access checks before display. This follows the provenance model in [W3C PROV-O](https://www.w3.org/TR/prov-o/) and the archival expectation that additions to records be authorized and traceable in [NARA's electronic-records guidance](https://www.archives.gov/files/records-mgmt/faqs/pdf/electronic-signiture-technology.pdf).
+
+### Current limits of correction threads
+
+- A source has one correction proposal, enforced by a database index. The proposal can be edited through the normal draft workflow, but there is no withdrawal or reassignment flow yet.
+- The thread is bounded to twelve visible ancestors and twelve visible successors. Hidden records stop traversal; they are not disclosed by a count or placeholder.
+- Corrections copy the source's content but start with no actions, so old assignments are not duplicated. A writer must change substantive content before submission.
+- A published correction uses the source's current space and audience. If those change while the correction is in review, an administrator must align them before publication.
 
 ## Product guardrail
 

@@ -7,6 +7,7 @@ import {
   visibilityLabels,
 } from '@/lib/minutes/states';
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
+import type { CorrectionLink } from '@/lib/minutes/corrections';
 import { formatDate, initials } from './shared';
 
 /** Splits "1. Item" / "- Item" lines into clean list entries. */
@@ -40,11 +41,13 @@ export default function PrintDocument({
   workspace,
   scopeLabel,
   memberName,
+  laterCorrection,
 }: {
   record: MinutesRecord;
   workspace: Workspace;
   scopeLabel: string;
   memberName: (id: string) => string;
+  laterCorrection?: CorrectionLink | null;
 }) {
   if (typeof document === 'undefined') return null;
   const approved = record.approval === 'approved';
@@ -88,6 +91,11 @@ export default function PrintDocument({
         </div>
       </header>
       <h1>{record.title}</h1>
+      {record.correctionOfId && <p className="mn-print-correction">
+        Correction of record {record.correctionOfId}. Reason: {record.correctionReason || 'See linked source record.'}
+      </p>}
+      {laterCorrection?.approval === 'approved' && laterCorrection.publication === 'published' &&
+        <p className="mn-print-correction">A later published correction exists: {laterCorrection.title} (record {laterCorrection.id}).</p>}
       <table className="mn-print-meta">
         <tbody>
           <tr>
