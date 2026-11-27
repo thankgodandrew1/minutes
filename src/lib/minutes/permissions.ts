@@ -126,8 +126,9 @@ export function recordForReader(
   member: Member
 ): MinutesRecord {
   const historyVisible = canReadHistory(record, member);
+  const { lastOfflineMutationId: _internalMutation, ...visibleRecord } = record as MinutesRecord & { lastOfflineMutationId?: string };
   return {
-    ...record,
+    ...visibleRecord,
     history: historyVisible ? record.history : [],
     historyVisible,
   };

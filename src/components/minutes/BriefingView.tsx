@@ -23,14 +23,20 @@ export default function BriefingView({
   query,
   onQueryChange,
   loading,
-  limited,
+  hasMore,
+  hasMoreActions,
+  loadingMore,
+  onLoadMore,
   onOpenRecord,
 }: {
   data: BriefingData;
   query: string;
   onQueryChange: (value: string) => void;
   loading: boolean;
-  limited: boolean;
+  hasMore: boolean;
+  hasMoreActions: boolean;
+  loadingMore: 'decisions' | 'actions' | null;
+  onLoadMore: (section: 'decisions' | 'actions') => void;
   onOpenRecord: (workspaceId: string, recordId: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('decisions');
@@ -59,7 +65,6 @@ export default function BriefingView({
         </label>
       )}
       {loading && <p className="mn-briefing-feedback" role="status">Finding your records…</p>}
-      {!loading && limited && <p className="mn-briefing-feedback">Showing the most recent results. Narrow your decision search to find older records.</p>}
       {!loading && tab === 'decisions' && (
         data.decisions.length ? <div className="mn-briefing-list">
           {data.decisions.map((item) => <article className="mn-briefing-card" key={`${item.workspaceId}:${item.recordId}`}>
@@ -80,6 +85,9 @@ export default function BriefingView({
           </article>)}
         </div> : <div className="mn-empty"><FiSearch /><h3>No decisions found</h3><p>{query ? 'Try a different search.' : 'Approved, published records with decisions will appear here.'}</p></div>
       )}
+      {!loading && tab === 'decisions' && hasMore &&
+        <button type="button" className="mn-button mn-secondary mn-briefing-more" disabled={!!loadingMore}
+          onClick={() => onLoadMore('decisions')}>{loadingMore === 'decisions' ? 'Loading…' : 'More decisions'}</button>}
       {!loading && tab === 'actions' && (
         data.actions.length ? <div className="mn-briefing-list">
           {data.actions.map((item) => <article className="mn-briefing-card" key={`${item.workspaceId}:${item.recordId}:${item.actionId}`}>
@@ -92,6 +100,9 @@ export default function BriefingView({
           </article>)}
         </div> : <div className="mn-empty"><FiCheckCircle /><h3>All caught up</h3><p>Your open actions from approved, published records will appear here.</p></div>
       )}
+      {!loading && tab === 'actions' && hasMoreActions &&
+        <button type="button" className="mn-button mn-secondary mn-briefing-more" disabled={!!loadingMore}
+          onClick={() => onLoadMore('actions')}>{loadingMore === 'actions' ? 'Loading…' : 'More actions'}</button>}
     </section>
   );
 }

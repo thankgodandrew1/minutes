@@ -18,12 +18,21 @@ import QuotesView, { QuoteBanner, isShowing, type QuoteItem } from './QuotesView
 import MemoriesView, { type MemoryActions, type MemoryDocument, type MemoryItem } from './MemoriesView';
 import FavoritesView, { type FavoriteQuote } from './FavoritesView';
 import BriefingView from './BriefingView';
+import VotesView from './VotesView';
+import NotificationsView, { type VoteNotification } from './NotificationsView';
+import HistoryLinks from './HistoryLinks';
+import FutureWitnessView from './FutureWitnessView';
+import CalendarPanel from './CalendarPanel';
+import { buildCalendar, collectCalendarEvents } from '@/lib/minutes/calendar';
+import { canReadResolution, resolutionView, resultSentence, settle, type MinutesResolution, type ResolutionView } from '@/lib/minutes/resolutions';
 import { projectBriefing, sortBriefing, type BriefingData } from '@/lib/minutes/briefing';
 import { canProposeCorrection, correctionLink, type CorrectionLink } from '@/lib/minutes/corrections';
 import { summarizeLikes, type FavoriteEntry, type FavoriteKind, type LikeSummary } from '@/lib/minutes/favorites';
 import ProfileView from './ProfileView';
 import AttachmentsPanel from './AttachmentsPanel';
 import RecordEditor from './RecordEditor';
+import { clearDraft, draftKey, writeDraft } from '@/lib/minutes/drafts';
+import { queueRecordSave } from '@/lib/minutes/offlineQueue';
 import { kindOf } from '@/lib/minutes/recordKinds';
 import PrintDocument from './PrintDocument';
 import { isMedia, type AttachmentItem } from './media';
@@ -46,6 +55,7 @@ import {
   FiBookOpen,
   FiCheck,
   FiCheckCircle,
+  FiCheckSquare,
   FiCalendar,
   FiChevronDown,
   FiChevronRight,
@@ -151,6 +161,9 @@ type View =
   | 'quotes'
   | 'favorites'
   | 'briefing'
+  | 'votes'
+  | 'notifications'
+  | 'future'
   | 'profile'
   | 'settings';
 const viewNames: Record<View, string> = {
@@ -168,6 +181,9 @@ const viewNames: Record<View, string> = {
   quotes: 'Quotes',
   favorites: 'Favorites',
   briefing: 'Your briefing',
+  votes: 'Votes',
+  notifications: 'Notifications',
+  future: 'Future Witness',
   profile: 'Your profile',
   settings: 'Workspace settings',
 };
@@ -224,6 +240,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [voteNoticeCount, setVoteNoticeCount] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [workspaceMenu, setWorkspaceMenu] = useState(false);
   const [modal, setModal] = useState<
@@ -251,12 +268,18 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [memoryDocuments, setMemoryDocuments] = useState<MemoryDocument[]>([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [demoFavorites, setDemoFavorites] = useState<FavoriteEntry[]>(initialDemo?.favorites || []);
+  const [demoVotes, setDemoVotes] = useState<MinutesResolution[]>(initialDemo?.resolutions || []);
   const [favoriteData, setFavoriteData] = useState<{ memories: MemoryItem[]; quotes: FavoriteQuote[] }>({ memories: [], quotes: [] });
   const [favoritesLoading, setFavoritesLoading] = useState(false);
   const [briefingData, setBriefingData] = useState<BriefingData>({ decisions: [], actions: [] });
   const [briefingQuery, setBriefingQuery] = useState('');
   const [briefingLoading, setBriefingLoading] = useState(false);
-  const [briefingLimited, setBriefingLimited] = useState(false);
+  const [briefingMoreLoading, setBriefingMoreLoading] = useState<'decisions' | 'actions' | null>(null);
+  const [briefingPages, setBriefingPages] = useState<{
+    decisions: { page: number; hasMore: boolean; nextCursor?: string | null };
+    actions: { page: number; hasMore: boolean; nextCursor?: string | null };
+  }>({ decisions: { page: 1, hasMore: false }, actions: { page: 1, hasMore: false } });
+  const briefingGeneration = useRef(0);
   const pendingLikes = useRef(new Set<string>());
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState<RecordContent>(emptyContent);
@@ -286,6 +309,21 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const identity = user || (demoActor
     ? { id: demoActor.userId, name: demoActor.name, email: demoActor.email }
     : DEMO_USER);
+  useEffect(() => {
+    if (demo) {
+      setVoteNoticeCount(demoVotes.filter((vote) => vote.status === 'open' && new Date(vote.closesAt).getTime() > Date.now() &&
+        ((vote.eligibleIds.includes(identity.id) && !vote.ballots.some((ballot) => ballot.userId === identity.id) &&
+          !(vote.proxies || []).some((grant) => grant.fromId === identity.id)) ||
+          (vote.proxies || []).some((grant) => grant.toId === identity.id && !vote.ballots.some((ballot) => ballot.userId === grant.fromId)))).length);
+      return;
+    }
+    let active = true;
+    const refresh = () => request('notifications').then((data) => { if (active) setVoteNoticeCount((data.notifications?.length || 0) + (data.futureTests?.length || 0)); }).catch(() => undefined);
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [demo, demoVotes, identity.id, view]);
   // A Lagos member sees Lagos only: no headquarters staff, no other branches, no hidden subspaces.
   const workspace = useMemo(
     () => (demo && fullWorkspace ? workspaceForMember(fullWorkspace, identity.id) : fullWorkspace),
@@ -313,6 +351,21 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         setQuotes(Array.from(new Map(all.map((quote) => [quote.id, { ...quote, workspaceId }])).values()));
       }).catch(() => {});
     return () => { active = false; };
+  }, [demo, workspaceId]);
+  useEffect(() => {
+    if (demo || !('serviceWorker' in navigator)) return;
+    const received = (event: MessageEvent) => {
+      if (event.data?.type === 'RECORD_SAVE_REJECTED') {
+        setNotice('An offline save needs review. Open offline drafting and retry after checking your access or record revision.');
+        return;
+      }
+      if (event.data?.type !== 'RECORD_SAVE_REPLAYED') return;
+      setNotice('An offline draft was saved to Minutes.');
+      if (event.data.workspaceId === workspaceId)
+        request(`records?workspaceId=${encodeURIComponent(workspaceId)}`).then((data) => setRecords(data.records)).catch(() => undefined);
+    };
+    navigator.serviceWorker.addEventListener('message', received);
+    return () => navigator.serviceWorker.removeEventListener('message', received);
   }, [demo, workspaceId]);
   useEffect(() => {
     if (demo || !workspaceId) return;
@@ -434,12 +487,12 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ? isHQ || workspace.branches.length > 0
     : workspace?.kind === 'group' ? isHQ || (workspace.subspaces || []).length > 0 : false;
   const allowedViews = new Set<View>([
-    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'actions', 'goals', 'settings', 'profile',
+    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'notifications', 'future', 'actions', 'goals', 'settings', 'profile',
     ...(canWriteAnywhere || scoped.some((r) => r.authorId === identity.id && r.publication === 'draft') ? (['drafts'] as View[]) : []),
     ...(isReviewer ? (['approvals'] as View[]) : []),
     ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
     ...(workspace?.kind === 'group' && hasSpaces ? (['subspaces'] as View[]) : []),
-    ...(workspace && !personal ? (['members'] as View[]) : []),
+    ...(workspace && !personal ? (['members', 'votes'] as View[]) : []),
     ...(isHQ || scoped.some((r) => r.publication === 'archived') ? (['archive'] as View[]) : []),
   ]);
   const allowedKey = Array.from(allowedViews).join(',');
@@ -560,6 +613,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
           }
           if (Array.isArray(parsed.taskProgress)) setDemoTaskProgress(parsed.taskProgress);
           if (Array.isArray(parsed.favorites)) setDemoFavorites(parsed.favorites);
+          if (Array.isArray(parsed.resolutions)) setDemoVotes(parsed.resolutions);
         }
       }
       // Earlier demo formats are replaced by the richer sample.
@@ -583,6 +637,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         attachments: demoAttachments,
         taskProgress: demoTaskProgress,
         favorites: demoFavorites,
+        resolutions: demoVotes,
       };
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -590,7 +645,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         'Your browser could not save these changes. Export important records before closing this tab.'
       );
     }
-  }, [demo, ready, workspaces, records, goals, quotes, demoAttachments, demoTaskProgress, demoFavorites]);
+  }, [demo, ready, workspaces, records, goals, quotes, demoAttachments, demoTaskProgress, demoFavorites, demoVotes]);
   // A demo persona only exists in its own workspace; fall back to the owner elsewhere.
   useEffect(() => {
     if (demo && fullWorkspace && !fullWorkspace.members.some((person) => person.userId === demoActorId))
@@ -604,6 +659,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         if (!cancelled) {
           setWorkspaces(data.workspaces);
           setWorkspaceId(data.workspaces[0]?.id || '');
+          try { localStorage.setItem('minutes-offline-context-v1', JSON.stringify({ user, workspaces: data.workspaces, savedAt: new Date().toISOString() })); }
+          catch { /* Browser storage may be disabled. */ }
         }
       })
       .catch((e) => {
@@ -690,20 +747,42 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   }, [demo, view]);
   useEffect(() => {
     if (demo || view !== 'briefing') return;
+    const generation = ++briefingGeneration.current;
     let cancelled = false;
     setBriefingLoading(true);
     const timer = setTimeout(() => {
       request(`briefing?q=${encodeURIComponent(briefingQuery)}`)
         .then((data) => {
-          if (cancelled) return;
+          if (cancelled || generation !== briefingGeneration.current) return;
           setBriefingData({ decisions: data.decisions || [], actions: data.actions || [] });
-          setBriefingLimited(data.limited === true);
+          setBriefingPages(data.pagination || { decisions: { page: 1, hasMore: false }, actions: { page: 1, hasMore: false } });
         })
         .catch((e) => { if (!cancelled) setError(e.message); })
         .finally(() => { if (!cancelled) setBriefingLoading(false); });
     }, briefingQuery ? 250 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [demo, view, briefingQuery]);
+  async function loadMoreBriefing(section: 'decisions' | 'actions') {
+    if (demo || briefingLoading || briefingMoreLoading || !briefingPages[section].hasMore) return;
+    const generation = briefingGeneration.current;
+    const nextPage = briefingPages[section].page + 1;
+    setBriefingMoreLoading(section);
+    try {
+      const params = new URLSearchParams({ q: briefingQuery });
+      if (briefingPages[section].nextCursor) params.set(section === 'decisions' ? 'decisionCursor' : 'actionCursor', briefingPages[section].nextCursor!);
+      else params.set(section === 'decisions' ? 'decisionPage' : 'actionPage', String(nextPage));
+      const data = await request(`briefing?${params}`);
+      if (generation !== briefingGeneration.current) return;
+      setBriefingData((current) => section === 'decisions'
+        ? { ...current, decisions: [...current.decisions, ...(data.decisions || [])] }
+        : { ...current, actions: [...current.actions, ...(data.actions || [])] });
+      setBriefingPages((current) => ({ ...current, [section]: { ...data.pagination[section], page: nextPage } }));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Unable to load more.');
+    } finally {
+      setBriefingMoreLoading(null);
+    }
+  }
   const demoMemories: MemoryItem[] = demo
     ? demoAttachments.filter((item) => item.shareInMemories && isMedia(item.mime)).flatMap((item) => {
         const space = workspaces.find((entry) => entry.id === item.workspaceId);
@@ -800,6 +879,47 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     setEditing(false);
     setModal('create');
     setError('');
+  }
+  /** The demo's calendar file, built by the same rules as a real subscription. */
+  function demoCalendar() {
+    const spaces = workspaces.flatMap((space) => {
+      const person = membership(space, identity.id);
+      return person ? [{ workspace: space, member: person }] : [];
+    });
+    const readable = records.filter((record) => spaces.some(({ workspace: space, member: person }) => space.id === record.workspaceId && canRead(record, person)));
+    const now = new Date();
+    const votes = demoVotes.flatMap((vote) => {
+      const entry = spaces.find(({ workspace: space }) => space.id === vote.workspaceId);
+      if (!entry || !canReadResolution(vote, entry.member)) return [];
+      const current = { ...vote, ...(settle(vote, entry.workspace, now) || {}) };
+      return [resolutionView(current, entry.workspace, identity.id, workspaceForMember(entry.workspace, identity.id).members)];
+    });
+    const events = collectCalendarEvents({
+      userId: identity.id,
+      origin: window.location.origin,
+      today: now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }),
+      spaces,
+      records: readable,
+      progress: demoTaskProgress.filter((entry) => entry.userId === identity.id),
+      resolutions: votes,
+      goals: goals.filter((goal) => spaces.some(({ workspace: space, member: person }) => space.id === goal.workspaceId && canReadGoal(goal, person))),
+    });
+    return buildCalendar(`Minutes demo — ${identity.name}`, events, now);
+  }
+  /** A decided vote becomes a draft record in the same space, ready for the usual review. */
+  function minuteResolution(vote: ResolutionView) {
+    openCreate(vote.subspaceId || vote.branchId || undefined, 'meeting');
+    const day = (value: string) => new Date(value).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+    const closed = day(vote.closedAt || vote.closesAt);
+    setContent({
+      ...emptyContent(),
+      type: 'meeting',
+      title: `Resolution: ${vote.title}`,
+      date: closed,
+      attendees: `${vote.cast} of ${vote.eligible} eligible people voted`,
+      discussion: `Decided between meetings by ${vote.secret ? 'secret ballot' : 'recorded vote'}. Proposed by ${vote.proposer}; voting opened ${formatDate(day(vote.opensAt), true)} and closed ${formatDate(closed, true)}${vote.closedEarly ? ' (closed early)' : ''}.`,
+      decisions: `${vote.motion}\n${resultSentence(vote)}`,
+    });
   }
   function openRecord(record: MinutesRecord) {
     setSelectedId(record.id);
@@ -1179,6 +1299,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     setDemoAttachments(fresh.attachments);
     setDemoTaskProgress(fresh.taskProgress);
     setDemoFavorites(fresh.favorites);
+    setDemoVotes(fresh.resolutions);
     setDemoActorId(DEMO_USER.id);
     await clearDemoFiles().catch(() => {});
     switchWorkspace('demo-org');
@@ -1197,6 +1318,20 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         updateWorkspace: (update) => setWorkspaces((all) => all.map((item) => (item.id === workspace.id ? update(item) : item))),
       }
     : null;
+  async function saveDraftRequest(method: 'POST' | 'PATCH', body: Record<string, unknown>): Promise<{ record?: MinutesRecord; queued?: boolean }> {
+    const offlineMutationId = crypto.randomUUID();
+    const payload = { ...body, offlineOwnerId: identity.id, offlineMutationId,
+      ...(method === 'POST' ? { clientRecordId: crypto.randomUUID() } : {}) };
+    try { return await request('records', method, payload); }
+    catch (error) {
+      if (navigator.onLine && !(error instanceof TypeError)) throw error;
+      if (queuedFiles.length) throw new Error('The text draft is kept on this device. Reconnect to upload its attachments before saving.');
+      writeDraft(draftKey(identity.id, workspaceId, method === 'PATCH' ? String(body.id) : null),
+        { content, branchId: recordBranch, subspaceId: recordSubspace, savedAt: new Date().toISOString() });
+      await queueRecordSave({ id: offlineMutationId, ownerId: identity.id, method, body: payload, createdAt: new Date().toISOString() });
+      return { queued: true };
+    }
+  }
   async function saveRecord(event: FormEvent) {
     event.preventDefault();
     if (!workspace || !member) return;
@@ -1219,6 +1354,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       if (editing && selected) {
         if (!canAct(selected, member, 'save'))
           throw new Error('This record can no longer be edited.');
+        const saved = demo ? null : await saveDraftRequest('PATCH', {
+          workspaceId, id: selected.id, action: 'save', content, revision: selected.revision,
+        }).catch((e) => reloadAfterConflict(e, selected.id));
+        if (saved?.queued) { setModal(null); setNotice('Draft save queued. It will sync when you reconnect.'); return; }
         record = demo
           ? {
               ...selected,
@@ -1227,21 +1366,17 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               revision: selected.revision + 1,
               history: [...selected.history],
             }
-          : (
-              await request('records', 'PATCH', {
-                workspaceId,
-                id: selected.id,
-                action: 'save',
-                content,
-                revision: selected.revision,
-              }).catch((e) => reloadAfterConflict(e, selected.id))
-            ).record;
+          : saved!.record!;
         if (demo)
           record.history.push(historyEvent(record, identity, 'save', now));
         setRecords((all) => all.map((r) => (r.id === record.id ? record : r)));
       } else {
         if (!canCreate(member, recordBranch || null, recordSubspace || null))
           throw new Error('You cannot create a record in this branch.');
+        const saved = demo ? null : await saveDraftRequest('POST', {
+          workspaceId, branchId: recordBranch || null, subspaceId: recordSubspace || null, content,
+        });
+        if (saved?.queued) { setModal(null); setNotice('Draft save queued. It will sync when you reconnect.'); return; }
         record = demo
           ? {
               ...content,
@@ -1260,20 +1395,15 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               history: [],
               reviewNote: '',
             }
-          : (
-              await request('records', 'POST', {
-                workspaceId,
-                branchId: recordBranch || null,
-                subspaceId: recordSubspace || null,
-                content,
-              })
-            ).record;
+          : saved!.record!;
         if (demo)
           record.history.push(
             historyEvent(record, identity, 'Created draft', now)
           );
         setRecords((all) => [record, ...all]);
       }
+      // Saved: the copy kept on this device is no longer needed.
+      clearDraft(draftKey(identity.id, workspaceId, editing ? selectedId : null));
       setModal(null);
       setEditing(false);
       setSelectedId(record.id);
@@ -1631,6 +1761,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ['records', FiFileText],
     ['drafts', FiEdit3],
     ['approvals', FiCheckCircle],
+    ['votes', FiCheckSquare],
+    ['notifications', FiBell],
+    ['future', FiActivity],
     ['memories', FiHeart],
     ['quotes', FiMessageCircle],
     ['favorites', FiStar],
@@ -1767,6 +1900,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       busy={busy}
       onSubmit={saveRecord}
       onCancel={closeDialog}
+      demo={demo}
+      draftKey={draftKey(identity.id, workspaceId, editing ? selectedId : null)}
+      records={scoped}
+      progress={demo ? demoTaskProgress : undefined}
     />
   );
 
@@ -1936,6 +2073,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               <strong>{viewNames[view]}</strong>
             </div>
             <div className="mn-topbar-right">
+              <Link href="/offline" className="mn-icon-button" aria-label="Open offline drafting"><FiEdit3 /></Link>
               <span className="mn-today">
                 {new Date().toLocaleDateString('en-GB', {
                   weekday: 'short',
@@ -1945,14 +2083,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   timeZone: 'Africa/Lagos',
                 })}
               </span>
-              {isReviewer && (
+              {(
                 <button
                   className="mn-icon-button mn-notification"
-                  aria-label="View pending approvals"
-                  onClick={() => navigate('approvals')}
+                  aria-label="Open notification centre"
+                  onClick={() => navigate('notifications')}
                 >
                   <FiBell />
-                  {pending.length > 0 && <span />}
+                  {(voteNoticeCount > 0 || (isReviewer && pending.length > 0)) && <span />}
                 </button>
               )}
               <button className="mn-avatar mn-avatar-small" onClick={() => navigate('profile')} aria-label="Open your profile">{initials(identity.name)}</button>
@@ -1999,7 +2137,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             <div className="mn-page-heading">
               <div>
                 <span className="mn-eyebrow">
-                  {['memories', 'profile', 'favorites', 'briefing'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
+                  {['memories', 'profile', 'favorites', 'briefing', 'notifications', 'future'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
                 </span>
                 <h1>
                   {view === 'overview'
@@ -2031,12 +2169,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                         ? 'The memories and quotes you love.'
                                         : view === 'briefing'
                                           ? 'Approved decisions, their follow-through, and your next steps.'
+                                        : view === 'future'
+                                          ? 'The expectations we recorded before we knew what happened.'
+                                        : view === 'votes'
+                                          ? 'Motions decided between meetings, by the people they affect.'
                                       : view === 'profile'
                                         ? 'Your work and your places in Minutes.'
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'future', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
@@ -2758,13 +2900,35 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     />
                   );
                 })()}
+                {view === 'votes' && viewContext && (
+                  <VotesView
+                    ctx={viewContext}
+                    demoResolutions={demo ? demoVotes : undefined}
+                    setDemoResolutions={demo ? setDemoVotes : undefined}
+                    onMinute={minuteResolution}
+                  />
+                )}
+                {view === 'notifications' && <NotificationsView demo={demo} demoItems={demoVotes.flatMap((vote): VoteNotification[] => {
+                  const space = workspaces.find((item) => item.id === vote.workspaceId);
+                  if (!space || vote.status !== 'open' || new Date(vote.closesAt).getTime() <= Date.now()) return [];
+                  const eligible = vote.eligibleIds.includes(identity.id);
+                  const own = eligible && !vote.ballots.some((ballot) => ballot.userId === identity.id) && !(vote.proxies || []).some((grant) => grant.fromId === identity.id);
+                  const represented = (vote.proxies || []).filter((grant) => grant.toId === identity.id && !vote.ballots.some((ballot) => ballot.userId === grant.fromId)).length;
+                  return own || represented ? [{ id: vote.id, workspaceId: space.id, workspaceName: space.name, title: vote.title, closesAt: vote.closesAt, own, represented }] : [];
+                })} onOpen={(id) => { switchWorkspace(id); navigate('votes'); }}
+                  onOpenFuture={(id, recordId) => openRecordIn(id, recordId)} />}
+                {view === 'future' && <FutureWitnessView demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                  records={scoped} onOpenRecord={openRecordIn} />}
                 {view === 'briefing' && (
                   <BriefingView
                     data={demo ? demoBriefing : briefingData}
                     query={briefingQuery}
                     onQueryChange={setBriefingQuery}
                     loading={!demo && briefingLoading}
-                    limited={!demo && briefingLimited}
+                    hasMore={!demo && briefingPages.decisions.hasMore}
+                    hasMoreActions={!demo && briefingPages.actions.hasMore}
+                    loadingMore={briefingMoreLoading}
+                    onLoadMore={loadMoreBriefing}
                     onOpenRecord={openRecordIn}
                   />
                 )}
@@ -2781,7 +2945,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         {authAvailable && <Link className="mn-button mn-primary" href="/login?mode=signup">Create your free account</Link>}
                         <button className="mn-button mn-secondary" onClick={resetDemo}>Reset the demo</button>
                       </>
-                    )} />
+                    )}>
+                    <CalendarPanel demo={demo} sample={demo ? demoCalendar : undefined} />
+                  </ProfileView>
                 )}
                 {view === 'settings' && (
                   <>
@@ -3291,6 +3457,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             scopeLabel={selected.branchId ? `${branchLabel(selected.branchId)} branch` : selected.subspaceId ? subspaceLabel(selected.subspaceId) : workspace.kind === 'organization' ? 'Headquarters' : workspace.kind === 'group' ? 'Family & group' : 'Personal record'}
             memberName={(id) => workspace.members.find((person) => person.userId === id)?.name || 'Former member'}
             laterCorrection={correctionLinks?.correction}
+            demo={demo}
           />
         )}
         {selected && !editing && (
@@ -3322,6 +3489,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   <dd>{audienceLabel(selected.visibility)}</dd>
                 </div>
               </dl>
+              {!demo && member && <HistoryLinks key={`${selected.workspaceId}:${selected.id}`} workspaceId={selected.workspaceId} recordId={selected.id}
+                canLink={canCreate(member, selected.branchId, selected.subspaceId)}
+                onOpenRecord={openRecordIn} onOpenGoal={(id) => { switchWorkspace(id); navigate('goals'); }} />}
+              {member && <FutureWitnessView key={`future:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
               {(selected.correctionOfId || correctionLinks?.correction) && (
                 <section className="mn-correction-trail" aria-label="Record correction trail">
                   <strong>History thread</strong>

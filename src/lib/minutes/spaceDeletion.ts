@@ -2,6 +2,7 @@
 import mongoose from 'mongoose';
 import RecordModel from '@/models/MinutesRecord';
 import GoalModel from '@/models/MinutesGoal';
+import ResolutionModel from '@/models/MinutesResolution';
 import WorkspaceModel from '@/models/MinutesWorkspace';
 import { HttpError } from './server';
 import { isHeadquarters, membership } from './permissions';
@@ -116,6 +117,18 @@ export async function deleteSpace(
           { session }
         );
       }
+
+      // A deleted space no longer has an electorate. Preserve its votes for headquarters,
+      // close any open motion without quorum, and keep the old space name for context.
+      await ResolutionModel.updateMany(
+        { workspaceId: current.id, [field]: space.id },
+        [{ $set: { restrictedToHeadquarters: true, deletedSpaceName: space.name,
+          status: { $cond: [{ $eq: ['$status', 'open'] }, 'closed', '$status'] },
+          outcome: { $cond: [{ $eq: ['$status', 'open'] }, 'no_quorum', '$outcome'] },
+          closedAt: { $cond: [{ $eq: ['$status', 'open'] }, now, '$closedAt'] },
+          updatedAt: now, revision: { $add: ['$revision', 1] } } }],
+        { session }
+      );
 
       await options.afterContentMove?.();
       outcome = { deleted: space.id, moved: records.length, [revisionField]: revision + 1 };

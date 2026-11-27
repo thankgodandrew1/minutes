@@ -12,6 +12,7 @@ import type {
 } from './types';
 import type { MinutesGoal } from './goals';
 import type { FavoriteEntry } from './favorites';
+import { eligibleVoters, type Ballot, type MinutesResolution } from './resolutions';
 
 /** Demo data lives only in this browser. Bump the key when the sample changes shape. */
 export const DEMO_STORAGE_KEY = 'minutes-demo-v2';
@@ -57,6 +58,7 @@ export interface DemoState {
   attachments: DemoAttachment[];
   taskProgress: DemoTaskProgress[];
   favorites: FavoriteEntry[];
+  resolutions: MinutesResolution[];
 }
 
 /** Dates are relative to today so the sample never looks stale. */
@@ -661,6 +663,32 @@ const samples: Sample[] = [
       nextMeeting: dayOffset(25),
     },
   },
+  // A year ago today, so Memories can show "On this day".
+  {
+    id: 'demo-record-14',
+    workspaceId: 'demo-org',
+    authorId: 'p-ada',
+    authorName: 'Ada Okafor',
+    reviewer: 'Alex Morgan',
+    day: -365,
+    approval: 'approved',
+    publication: 'published',
+    visibility: 'workspace',
+    content: {
+      title: 'Founders’ day thanksgiving',
+      type: 'event',
+      venue: 'Headquarters hall, Victoria Island',
+      chairperson: 'Alex Morgan',
+      secretary: 'Ada Okafor',
+      attendees: 'Members from every branch, founding members and their families',
+      agenda: '1. Thanksgiving service\n2. The story of the first ten years\n3. Recognition of founding members',
+      discussion:
+        'Members gathered to give thanks for ten years of the collective. Three founding members told how the first branch began in a single rented room in Lagos.',
+      decisions: 'Founders’ day becomes an annual gathering.\nEvery branch sends one story of the year to headquarters.',
+      actions: [],
+      nextMeeting: '',
+    },
+  },
 ];
 
 function history(sample: Sample, content: RecordContent): RecordVersion[] {
@@ -1109,6 +1137,18 @@ export function demoAttachments(): DemoAttachment[] {
       -6,
       false
     ),
+    file(
+      'demo-file-10',
+      'demo-record-14',
+      'demo-org',
+      'Founders day thanksgiving.svg',
+      'image/svg+xml',
+      4400,
+      '/demo/memories/thanksgiving.svg',
+      -365,
+      true,
+      'Founders and members at the thanksgiving service'
+    ),
   ];
 }
 export function demoTaskProgress(): DemoTaskProgress[] {
@@ -1142,6 +1182,127 @@ export function demoFavorites(): FavoriteEntry[] {
     ...like('quote', 'demo-quote-3', 'demo-group', ['p-grace', 'p-kemi', 'p-ruth']),
   ];
 }
+/** Sample votes: one waiting for the visitor, one only Lagos can vote on, one decided, one in the family. */
+export function demoResolutions(): MinutesResolution[] {
+  const spaces = demoWorkspaces();
+  const vote = (
+    sample: Pick<MinutesResolution, 'id' | 'workspaceId' | 'title' | 'motion' | 'majority' | 'quorum' | 'secret' | 'proposerId' | 'proposerName'> & {
+      branchId?: string | null;
+      subspaceId?: string | null;
+      opened: number;
+      closes: number;
+      ballots: [string, Ballot['choice']][];
+      outcome?: MinutesResolution['outcome'];
+    }
+  ): MinutesResolution => {
+    const space = spaces.find((entry) => entry.id === sample.workspaceId)!;
+    const branchId = sample.branchId || null;
+    const subspaceId = sample.subspaceId || null;
+    const closed = !!sample.outcome;
+    return {
+      id: sample.id,
+      workspaceId: sample.workspaceId,
+      branchId,
+      subspaceId,
+      proposerId: sample.proposerId,
+      proposerName: sample.proposerName,
+      title: sample.title,
+      motion: sample.motion,
+      majority: sample.majority,
+      quorum: sample.quorum,
+      secret: sample.secret,
+      eligibleIds: eligibleVoters(space, branchId, subspaceId),
+      ballots: sample.ballots.map(([userId, choice], index) => ({ userId, choice, at: instant(sample.opened, 11 + index) })),
+      opensAt: instant(sample.opened, 9),
+      closesAt: instant(sample.closes, 18),
+      status: closed ? 'closed' : 'open',
+      outcome: sample.outcome || null,
+      closedAt: closed ? instant(sample.closes, 18) : null,
+      closedEarlyBy: null,
+      revision: sample.ballots.length + 1,
+      createdAt: instant(sample.opened, 9),
+      updatedAt: instant(sample.opened, 12),
+    };
+  };
+  return [
+    vote({
+      id: 'demo-vote-1',
+      workspaceId: 'demo-org',
+      title: 'Adopt digital minutes in every branch',
+      motion:
+        'That every branch records its meetings in Minutes from 1 January, and that existing paper minutes are scanned and attached to the matching record.',
+      majority: 'two_thirds',
+      quorum: 50,
+      secret: false,
+      proposerId: 'p-ada',
+      proposerName: 'Ada Okafor',
+      opened: -2,
+      closes: 3,
+      ballots: [
+        ['p-ada', 'for'],
+        ['p-tunde', 'for'],
+        ['p-sarah', 'for'],
+        ['p-chiamaka', 'against'],
+      ],
+    }),
+    vote({
+      id: 'demo-vote-2',
+      workspaceId: 'demo-org',
+      branchId: 'lagos',
+      title: 'Move the Lagos monthly meeting to Saturdays',
+      motion: 'That the Lagos branch holds its monthly meeting on the first Saturday of each month at 10:00, starting in January.',
+      majority: 'simple',
+      quorum: 50,
+      secret: true,
+      proposerId: 'p-tunde',
+      proposerName: 'Tunde Bakare',
+      opened: -1,
+      closes: 4,
+      ballots: [['p-emeka', 'for']],
+    }),
+    vote({
+      id: 'demo-vote-3',
+      workspaceId: 'demo-org',
+      title: 'Approve the 2027 outreach budget',
+      motion: 'That ₦1,200,000 is approved for the 2027 community outreach programme, released in two equal tranches in January and July.',
+      majority: 'simple',
+      quorum: 50,
+      secret: false,
+      proposerId: DEMO_USER.id,
+      proposerName: DEMO_USER.name,
+      opened: -12,
+      closes: -5,
+      ballots: [
+        [DEMO_USER.id, 'for'],
+        ['p-ada', 'for'],
+        ['p-tunde', 'for'],
+        ['p-ifeoma', 'for'],
+        ['p-sarah', 'for'],
+        ['p-emeka', 'against'],
+        ['p-chiamaka', 'abstain'],
+      ],
+      outcome: 'carried',
+    }),
+    vote({
+      id: 'demo-vote-4',
+      workspaceId: 'demo-group',
+      title: 'Hold the reunion in Ibadan in August',
+      motion: 'That the 2027 family reunion takes place in Ibadan over the second weekend of August, at the garden venue Daniel visited.',
+      majority: 'simple',
+      quorum: 50,
+      secret: false,
+      proposerId: 'p-grace',
+      proposerName: 'Grace Morgan',
+      opened: -1,
+      closes: 5,
+      ballots: [
+        ['p-grace', 'for'],
+        ['p-daniel', 'for'],
+        ['p-ruth', 'against'],
+      ],
+    }),
+  ];
+}
 export function demoState(): DemoState {
   return {
     workspaces: demoWorkspaces(),
@@ -1151,6 +1312,7 @@ export function demoState(): DemoState {
     attachments: demoAttachments(),
     taskProgress: demoTaskProgress(),
     favorites: demoFavorites(),
+    resolutions: demoResolutions(),
   };
 }
 /** Pending invitations shown in the demo, so the invitation list is not empty. */

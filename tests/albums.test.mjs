@@ -56,3 +56,17 @@ test('event records use their own words; anything else reads as meeting minutes'
     for (const [key, value] of Object.entries(kind))
       if (key !== 'nextMeeting') assert.ok(typeof value === 'string' && value.trim(), `${kind.noun}.${key} is empty`);
 });
+
+test('on this day finds albums from around today in earlier years, across the new year', async () => {
+  const { onThisDay } = await import('../src/lib/minutes/albums.ts');
+  const albums = [
+    { key: 'exact', recordDate: '2025-11-26' },
+    { key: 'two-years', recordDate: '2024-11-27' },
+    { key: 'this-year', recordDate: '2026-11-26' },
+    { key: 'far', recordDate: '2025-10-01' },
+  ];
+  const found = onThisDay(albums, '2026-11-26');
+  assert.deepEqual(found.map((entry) => [entry.album.key, entry.distance, entry.yearsAgo]), [['exact', 0, 1], ['two-years', 1, 2]]);
+  const wrap = onThisDay([{ key: 'nye', recordDate: '2025-12-30' }], '2027-01-01');
+  assert.deepEqual(wrap.map((entry) => [entry.album.key, entry.distance, entry.yearsAgo]), [['nye', 2, 1]], '30 Dec 2025 is about a year before 1 Jan 2027');
+});

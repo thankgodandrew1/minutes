@@ -19,6 +19,7 @@ export default function SignOutButton({
     try {
       const result = await authClient.signOut();
       if (result.error) throw new Error('Sign-out failed. Please try again.');
+      localStorage.removeItem('minutes-offline-context-v1');
       window.location.assign('/login');
     } catch {
       setBusy(false);

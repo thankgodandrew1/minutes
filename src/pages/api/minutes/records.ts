@@ -73,6 +73,12 @@ export default async function handler(
     }
     if (!['POST', 'PATCH'].includes(req.method || ''))
       return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);
+    if (req.body.offlineOwnerId !== undefined && req.body.offlineOwnerId !== user.id)
+      throw new HttpError(403, 'Sign in as the original writer to replay this save.');
+    if (req.body.clientRecordId !== undefined && (typeof req.body.clientRecordId !== 'string' || !/^[0-9a-f-]{36}$/i.test(req.body.clientRecordId)))
+      throw new HttpError(400, 'Invalid offline record ID.');
+    if (req.body.offlineMutationId !== undefined && (typeof req.body.offlineMutationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(req.body.offlineMutationId)))
+      throw new HttpError(400, 'Invalid offline mutation ID.');
     const now = new Date().toISOString();
     if (req.method === 'POST') {
       const branchId = req.body.branchId || null;
@@ -85,6 +91,13 @@ export default async function handler(
         throw new HttpError(400, 'Branch not found.');
       if (!canCreate(member, branchId, subspaceId))
         throw new HttpError(403, 'You cannot create records in this branch.');
+      if (req.body.clientRecordId) {
+        const existing = await RecordModel.findOne({ id: req.body.clientRecordId, workspaceId: workspace.id }).lean() as unknown as MinutesRecord | null;
+        if (existing) {
+          if (existing.authorId !== user.id || !canRead(existing, member)) throw new HttpError(409, 'Offline record ID already exists.');
+          return res.status(200).json({ record: recordForReader(existing, member) });
+        }
+      }
       const content = parseContent(req.body.content || {});
       validateAssignees(content.actions, workspace, branchId, subspaceId);
       const visibility = parseVisibility(
@@ -99,7 +112,7 @@ export default async function handler(
         throw new HttpError(403, 'Headquarters controls wider distribution.');
       const initial: MinutesRecord = {
         ...content,
-        id: randomUUID(),
+        id: req.body.clientRecordId || randomUUID(),
         workspaceId: workspace.id,
         branchId,
         subspaceId,
@@ -113,6 +126,7 @@ export default async function handler(
         updatedAt: now,
         history: [],
         reviewNote: '',
+        ...(req.body.offlineMutationId ? { lastOfflineMutationId: req.body.offlineMutationId } : {}),
       };
       const document = {
         ...initial,
@@ -140,6 +154,8 @@ export default async function handler(
     }).lean()) as unknown as MinutesRecord | null;
     if (!record || !canRead(record, member))
       throw new HttpError(404, 'Record not found.');
+    if (req.body.offlineMutationId && (record as MinutesRecord & { lastOfflineMutationId?: string }).lastOfflineMutationId === req.body.offlineMutationId)
+      return res.json({ record: recordForReader(record, member) });
     const revision = req.body.revision;
     if (!Number.isInteger(revision) || revision < 1)
       throw new HttpError(400, 'Provide the record revision you are changing.');
@@ -172,7 +188,7 @@ export default async function handler(
         ...(action === 'save' ? editableContentFilter : {}),
       },
       {
-        $set: { ...changes, updatedAt: now },
+        $set: { ...changes, updatedAt: now, ...(req.body.offlineMutationId ? { lastOfflineMutationId: req.body.offlineMutationId } : {}) },
         $inc: { revision: 1 },
         $push: {
           history: historyEvent(

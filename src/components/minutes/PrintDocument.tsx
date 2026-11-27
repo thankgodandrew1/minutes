@@ -9,6 +9,7 @@ import {
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
 import type { CorrectionLink } from '@/lib/minutes/corrections';
 import { formatDate, initials } from './shared';
+import RecordSeal from './RecordSeal';
 
 /** Splits "1. Item" / "- Item" lines into clean list entries. */
 function items(text: string) {
@@ -42,12 +43,14 @@ export default function PrintDocument({
   scopeLabel,
   memberName,
   laterCorrection,
+  demo = false,
 }: {
   record: MinutesRecord;
   workspace: Workspace;
   scopeLabel: string;
   memberName: (id: string) => string;
   laterCorrection?: CorrectionLink | null;
+  demo?: boolean;
 }) {
   if (typeof document === 'undefined') return null;
   const approved = record.approval === 'approved';
@@ -214,6 +217,7 @@ export default function PrintDocument({
             </div>
           ))}
         </div>
+        {approved && <RecordSeal record={record} demo={demo} />}
       </section>
       <footer className="mn-print-footer">
         <span>
