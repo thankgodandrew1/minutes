@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { pilotFixtures } from './lib/pilot-fixtures.mjs';
 
 const test = await pilotFixtures('briefing');
-const { request, pass } = test;
+const { request, pass, db } = test;
 const tokenOf = (url) => new URL(url).pathname.split('/').pop();
 
 try {
@@ -78,6 +79,36 @@ try {
   assert.equal(updated.decisions[0].actionDone, 1);
   assert.equal(updated.decisions[0].actionOverdue, 0);
   pass('the decision pulse follows assigned task progress without changing the source record');
+
+  const source = await db.collection('minutesrecords').findOne({ id: lagosRecord.id });
+  const copies = Array.from({ length: 25 }, (_, index) => ({ ...source, _id: undefined, id: randomUUID(),
+    title: `Pagination record ${index}`, decisions: 'Orbit planning.',
+    date: `2026-10-${String((index % 28) + 1).padStart(2, '0')}`,
+    actions: [{ id: `page-action-${index}`, title: `Follow-up ${index}`, assignee: owner.name,
+      assigneeIds: [owner.id], dueDate: '2027-01-01', done: false }] }));
+  copies[1].title = 'Orbit council';
+  await db.collection('minutesrecords').insertMany(copies);
+  const first = await request('/api/minutes/briefing?decisionPage=1&actionPage=1', { actor: owner });
+  const second = await request('/api/minutes/briefing?decisionPage=2&actionPage=2', { actor: owner });
+  assert.equal(first.status, 200, first.data?.error);
+  assert.equal(second.status, 200, second.data?.error);
+  assert.equal(first.data.decisions.length, 20);
+  assert.equal(first.data.actions.length, 20);
+  assert.equal(first.data.pagination.decisions.hasMore, true);
+  assert.equal(first.data.pagination.actions.hasMore, true);
+  assert.deepEqual(new Set([...first.data.decisions, ...second.data.decisions].map((item) => item.recordId)).size, 28);
+  assert.equal(first.data.actions.length + second.data.actions.length, 25);
+  const afterDecision = await request(`/api/minutes/briefing?decisionCursor=${first.data.pagination.decisions.nextCursor}`, { actor: owner });
+  const afterAction = await request(`/api/minutes/briefing?actionCursor=${first.data.pagination.actions.nextCursor}`, { actor: owner });
+  assert.deepEqual(afterDecision.data.decisions.map((item) => item.recordId), second.data.decisions.map((item) => item.recordId));
+  assert.deepEqual(afterAction.data.actions.map((item) => item.actionId), second.data.actions.map((item) => item.actionId));
+  const ranked = await request('/api/minutes/briefing?q=Orbit', { actor: owner });
+  assert.equal(ranked.status, 200, ranked.data?.error);
+  assert.equal(ranked.data.decisions[0].recordTitle, 'Orbit council', 'title weight outranks a body-only match');
+  const rankedNext = await request(`/api/minutes/briefing?q=Orbit&decisionCursor=${ranked.data.pagination.decisions.nextCursor}`, { actor: owner });
+  const rankedPageTwo = await request('/api/minutes/briefing?q=Orbit&decisionPage=2', { actor: owner });
+  assert.deepEqual(rankedNext.data.decisions.map((item) => item.recordId), rankedPageTwo.data.decisions.map((item) => item.recordId));
+  pass('decisions and actions continue across pages, and weighted search ranks title matches first');
 } finally {
   await test.cleanup();
 }

@@ -16,6 +16,7 @@ const stateSchema = new Schema(
 const schema = new Schema(
   {
     id: { type: String, required: true, unique: true },
+    lastOfflineMutationId: String,
     correctionOfId: { type: String },
     correctionReason: { type: String, maxlength: 1000 },
     workspaceId: { type: String, required: true, index: true },

@@ -40,6 +40,7 @@ export default function ProfileView({
   onOpenWorkspace,
   onOpenRecord,
   actions,
+  children,
 }: {
   demo: boolean;
   identity: Identity;
@@ -50,6 +51,8 @@ export default function ProfileView({
   onOpenWorkspace: (id: string) => void;
   onOpenRecord: (record: MinutesRecord) => void;
   actions: ReactNode;
+  /** Extra panels shown at the end of the main column. */
+  children?: ReactNode;
 }) {
   const authored = records.filter((record) => record.authorId === identity.id);
   const approvedByMe = records.filter((record) =>
@@ -214,6 +217,7 @@ export default function ProfileView({
             </p>
           )}
         </section>
+        {children}
       </div>
     </div>
   );

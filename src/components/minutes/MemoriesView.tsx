@@ -10,8 +10,9 @@ import {
   FiImage,
   FiLayers,
   FiPlay,
+  FiSunrise,
 } from 'react-icons/fi';
-import { buildAlbums as groupAlbums, type Album as AlbumOf } from '@/lib/minutes/albums';
+import { buildAlbums as groupAlbums, onThisDay, type Album as AlbumOf } from '@/lib/minutes/albums';
 import type { LikeSummary } from '@/lib/minutes/favorites';
 import { MAX_CAPTION } from '@/lib/minutes/favorites';
 import { Dialog, fileSize, formatDate } from './shared';
@@ -474,7 +475,11 @@ export default function MemoriesView({
       ? albumLoves(b) - albumLoves(a)
       : b.recordDate.localeCompare(a.recordDate)
   );
-  const open = albums.find((album) => album.key === openKey);
+  // Every album, whatever the filters, for "On this day" and for opening one from there.
+  const everything = buildAlbums(items, documents);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+  const remembered = onThisDay(everything, today).slice(0, 4);
+  const open = albums.find((album) => album.key === openKey) || everything.find((album) => album.key === openKey);
   const photos = items.filter((item) => item.mime.startsWith('image/')).length;
   const albumCount = new Set(
     items.map((item) => `${item.workspaceId}:${item.recordId}`)
@@ -515,6 +520,33 @@ export default function MemoriesView({
           </div>
         </dl>
       </section>
+      {!loading && remembered.length > 0 && (
+        <section className="mn-onthisday" aria-labelledby="on-this-day">
+          <header>
+            <FiSunrise />
+            <span>
+              <strong id="on-this-day">{remembered.some((entry) => entry.distance === 0) ? 'On this day' : 'This week, in years past'}</strong>
+              <small>Moments recorded around today’s date in earlier years.</small>
+            </span>
+          </header>
+          <div className="mn-onthisday-list">
+            {remembered.map(({ album, distance, yearsAgo }) => (
+              <button key={album.key} onClick={() => setOpenKey(album.key)}>
+                <Media item={album.media[0]} demo={demo} />
+                <span>
+                  <small>
+                    {yearsAgo} {yearsAgo === 1 ? 'year' : 'years'} ago{distance === 0 ? ' today' : ''}
+                  </small>
+                  <strong>{album.recordTitle}</strong>
+                  <em>
+                    {album.workspaceName} · {formatDate(album.recordDate, true)}
+                  </em>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="mn-memory-filters">
         <div className="mn-tabs" role="tablist" aria-label="Media type">
           {(['all', 'photos', 'videos'] as Kind[]).map((value) => (

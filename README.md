@@ -40,6 +40,13 @@ The home page offers a clearly labelled demo when signed out, covering the core 
 - **Correction threads** let an authorized writer propose a new private record from an approved, published source. The copied record must materially change before submission, then follows the usual approval and publication steps. The source and its tasks stay intact; publication requires the same space and audience. Readers can follow a permission-checked history thread, and public corrections link both public pages. A source currently allows one correction proposal; continue or revise that proposal instead of opening a competing branch.
 - **Meeting minutes** and **event or historical records** have different forms. An event asks what happened, when and where, who hosted, who was there and its highlights, with photos up front; the programme and follow-ups are optional. Both kinds share the same review, history, audiences and print layout, each in its own words. **Quotes** has its own page; owners schedule them and they appear on the overview.
 - **Print / PDF** produces a formal A4 minutes document: letterhead, reference number, numbered sections and resolutions, action-item table, approval line, signature blocks, and a DRAFT watermark until approved. Markdown export is also available.
+- **Verified records.** An approved record prints with a seal: a QR code, a verification link and a fingerprint (SHA-256) of the approved content. The link opens `/verify/<code>`, which confirms the record was approved in Minutes, by whom and when, and whether it is still current, archived, re-approved or publicly corrected. The code carries a signature only this server can issue (HMAC with a key derived from `AUTH_SECRET`), so codes cannot be guessed and altered database entries stop verifying. The page never shows the record's text; signed-in readers who can already open the record get a link to it. The QR encoder is built in (no dependency).
+- **Votes** decide motions between meetings (written resolutions). A writer puts a motion to a space; the people of that space when it opens can vote for, against or abstain, and change their vote until it closes. Simple, two-thirds or unanimous majorities, an optional quorum (abstentions count toward it), and secret or recorded ballots. Totals stay hidden until voting closes; it closes at the deadline, early when everyone has voted, or by the proposer or an administrator. Recorded votes name only voters the viewer can already see. A decided vote can be minuted as a draft record for the usual review.
+- **Your calendar.** From the profile, each person can create a private calendar link (iCalendar) that Google, Apple or Outlook calendars subscribe to: open actions assigned to them, the next meeting of each of their spaces, votes waiting for them and their goal targets. Every fetch re-applies current permissions; only a hash of the link's secret is stored; links can be replaced or turned off. The demo offers a downloadable sample.
+- **Meeting continuity.** A new meeting offers **matters arising**: open action items from the space's approved records, carried onto the agenda in one step. Templates (board, AGM, family meeting, project check-in, outreach, celebration, memorial, milestone) fill empty fields only. Unsaved work is kept on the device as you type and offered back if the editor closes or the connection drops; an offline notice explains this.
+- **On this day.** Memories brings back albums recorded around today's date in earlier years.
+- **Future Witness** lets a writer attach a dated, yes-or-no forecast and confidence estimate to an approved record. The original forecast stays fixed; a later approved record can settle the outcome and show a Brier score. Readers see forecasts only when they can read the source. Due tests appear in the notification centre for writers in the exact source space. The demo includes a sample.
+- **Blind Chorus** gives each source-record reader one independent, locked forecast and one estimate of what the group believes. Other answers and the original writer's probability remain hidden until the review date or settlement. The reveal shows the private-belief distribution, expected-consensus gap and group Brier score. Names and account IDs are never returned with the revealed answers; written signals may still identify their author.
 
 ## Validation
 
@@ -55,6 +62,8 @@ npm run test:spaces
 npm run test:favorites
 npm run test:briefing
 npm run test:corrections
+npm run test:decisions
+npm run test:future
 npm run test:smoke
 npm run typecheck
 npm run build
@@ -95,3 +104,7 @@ New collections coexist with old account, journal and quote data. Legacy identit
 Compatible dependency updates refresh the old lockfile. The journal editor uses `react-quill-new` and DOMPurify. A PostCSS override selects a patched compatible release. Quill still reports a low-severity advisory for HTML export; no unsanitized HTML export is provided. Recheck advisories before deployment.
 
 See [the six-day pilot plan](docs/PILOT_PLAN.md) for completed work, remaining launch checks and deferred features.
+
+The [horizon implementation notes](docs/MINUTES_HORIZON_IMPLEMENTATION_2026-11-27.md) cover briefing pagination and ranked search, voting notifications, proxy and attendance quorum, Ed25519 seals, offline drafting, deleted-space votes and reviewed history links. For offline drafting, open Minutes once while signed in on the device, then use **Offline drafting** from the app header. Set and back up `MINUTES_SEAL_SEED` before issuing production seals.
+
+[Future Witness notes](docs/MINUTES_FUTURE_WITNESS_2026-11-27.md) explain its review flow, access rules and scoring.

@@ -1,9 +1,17 @@
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
-import { FiCalendar, FiFileText, FiLock, FiPaperclip, FiPlus, FiX } from 'react-icons/fi';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { FiCalendar, FiCheck, FiCornerDownRight, FiFileText, FiLock, FiPaperclip, FiPlus, FiRotateCcw, FiWifiOff, FiX } from 'react-icons/fi';
 import { canCreate, isHeadquarters } from '@/lib/minutes/permissions';
 import { kindOf } from '@/lib/minutes/recordKinds';
-import type { Member, RecordContent, Workspace } from '@/lib/minutes/types';
-import { fileSize } from './shared';
+import { agendaLines, appendToAgenda, hasWork, mattersArising, spaceHistory } from '@/lib/minutes/continuity';
+import { clearDraft, keptAgo, readDraft, writeDraft, type SavedDraft } from '@/lib/minutes/drafts';
+import { applyTemplate, RECORD_TEMPLATES } from '@/lib/minutes/templates';
+import type { ActionItem, Member, MinutesRecord, RecordContent, Workspace } from '@/lib/minutes/types';
+import { fileSize, formatDate } from './shared';
+
+type Progress = { recordId: string; actionId: string; userId: string; done: boolean };
+// Stable defaults, so effects that depend on them do not re-run on every render.
+const NO_RECORDS: MinutesRecord[] = [];
+const NO_PROGRESS: Progress[] = [];
 
 const ACCEPTED =
   'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,.mov,video/webm,application/pdf,text/plain,.docx';
@@ -27,6 +35,10 @@ export default function RecordEditor({
   busy,
   onSubmit,
   onCancel,
+  demo = false,
+  draftKey,
+  records = NO_RECORDS,
+  progress = NO_PROGRESS,
 }: {
   content: RecordContent;
   setContent: (content: RecordContent) => void;
@@ -45,8 +57,106 @@ export default function RecordEditor({
   busy: boolean;
   onSubmit: (event: FormEvent) => void;
   onCancel: () => void;
+  demo?: boolean;
+  /** Where unsaved work is kept on this device. */
+  draftKey?: string;
+  /** Records the writer can read, for carrying open action items forward. */
+  records?: MinutesRecord[];
+  /** Demo task progress (real workspaces load it from the server). */
+  progress?: Progress[];
 }) {
   const event = content.type === 'event';
+  // Unsaved work is kept on this device and offered back when the editor opens again.
+  const initial = useRef(JSON.stringify(content));
+  const [offer, setOffer] = useState<SavedDraft | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [keptAt, setKeptAt] = useState<string | null>(null);
+  useEffect(() => {
+    const saved = draftKey ? readDraft(draftKey) : null;
+    if (saved && hasWork(saved.content) && JSON.stringify(saved.content) !== initial.current) setOffer(saved);
+    setChecked(true);
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey || !checked || offer || !hasWork(content) || JSON.stringify(content) === initial.current) return;
+    const timer = setTimeout(() => {
+      const savedAt = new Date().toISOString();
+      if (writeDraft(draftKey, { content, branchId: recordBranch, subspaceId: recordSubspace, savedAt })) setKeptAt(savedAt);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [draftKey, checked, offer, content, recordBranch, recordSubspace]);
+  function restore() {
+    if (!offer) return;
+    setContent(offer.content);
+    if (!editing && member && canCreate(member, offer.branchId || null, offer.subspaceId || null)) {
+      setRecordBranch(offer.branchId);
+      setRecordSubspace(offer.subspaceId);
+    }
+    setOffer(null);
+  }
+  function discard() {
+    if (draftKey) clearDraft(draftKey);
+    setOffer(null);
+  }
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  // Matters arising: open action items from this space's approved records.
+  const place = useMemo(
+    () => ({ workspaceId: workspace?.id || '', branchId: recordBranch || null, subspaceId: recordSubspace || null }),
+    [workspace?.id, recordBranch, recordSubspace]
+  );
+  const showArising = !editing && content.type === 'meeting' && !!workspace;
+  const [remoteProgress, setRemoteProgress] = useState<Progress[]>([]);
+  useEffect(() => {
+    if (demo || !showArising || !workspace) return;
+    const candidates = spaceHistory(records, place)
+      .filter((record) => record.actions.some((action) => !action.done && action.assigneeIds?.length))
+      .slice(0, 6);
+    let active = true;
+    Promise.all(
+      candidates.map((record) =>
+        fetch(`/api/minutes/tasks?workspaceId=${encodeURIComponent(workspace.id)}&recordId=${encodeURIComponent(record.id)}`)
+          .then((response) => (response.ok ? response.json() : { progress: [] }))
+          .then((data) => (data.progress || []).map((entry: Omit<Progress, 'recordId'>) => ({ ...entry, recordId: record.id })))
+          .catch(() => [])
+      )
+    ).then((lists) => active && setRemoteProgress(lists.flat()));
+    return () => {
+      active = false;
+    };
+  }, [demo, showArising, workspace, records, place]);
+  const known = demo ? progress : remoteProgress;
+  const arising = useMemo(() => {
+    const isDone = (record: MinutesRecord, action: ActionItem) =>
+      action.done ||
+      (!!action.assigneeIds?.length &&
+        action.assigneeIds.every((id) =>
+          known.some((entry) => entry.recordId === record.id && entry.actionId === action.id && entry.userId === id && entry.done)
+        ));
+    return showArising ? mattersArising(records, place, isDone) : { previous: null, items: [] };
+  }, [showArising, records, place, known]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [carried, setCarried] = useState(false);
+  const chosen = arising.items.filter((item) => !skipped.includes(`${item.recordId}:${item.actionId}`));
+  const placeName = recordSubspace
+    ? workspace?.subspaces?.find((space) => space.id === recordSubspace)?.name || 'this space'
+    : recordBranch
+      ? branchLabel(recordBranch)
+      : workspace?.kind === 'group'
+        ? 'the whole group'
+        : workspace?.kind === 'personal'
+          ? 'your personal space'
+          : 'headquarters';
+  const templates = RECORD_TEMPLATES.filter((template) => template.type === content.type);
   const kind = kindOf(content.type);
   const set = (patch: Partial<RecordContent>) => setContent({ ...content, ...patch });
   // Inside a collapsible section the summary already names the field.
@@ -223,6 +333,30 @@ export default function RecordEditor({
 
   return (
     <form onSubmit={onSubmit} className={`mn-editor ${event ? 'mn-editor-event' : ''}`}>
+      {offer && (
+        <div className="mn-editor-notice mn-editor-restore" role="status">
+          <FiRotateCcw />
+          <span>
+            <strong>Unsaved work from {keptAgo(offer.savedAt)} was kept on this device.</strong>
+            <small>“{offer.content.title || 'Untitled'}” — restore it to carry on where you left off.</small>
+          </span>
+          <button type="button" className="mn-button mn-primary" onClick={restore}>
+            Restore
+          </button>
+          <button type="button" className="mn-button mn-secondary" onClick={discard}>
+            Discard
+          </button>
+        </div>
+      )}
+      {!online && !demo && (
+        <div className="mn-editor-notice mn-editor-offline" role="status">
+          <FiWifiOff />
+          <span>
+            <strong>You are offline.</strong>
+            <small>Keep writing: this draft is kept on this device. Save to queue it for automatic replay when you reconnect.</small>
+          </span>
+        </div>
+      )}
       <div className="mn-kind-switch" role="radiogroup" aria-label="What are you recording?">
         {(['meeting', 'event'] as const).map((type) => (
           <label key={type} className={content.type === type ? 'mn-selected' : ''}>
@@ -239,6 +373,72 @@ export default function RecordEditor({
           </label>
         ))}
       </div>
+      {!editing && (
+        <div className="mn-template-row" aria-label="Start from a template">
+          <span>Start from</span>
+          {templates.map((template) => (
+            <button key={template.id} type="button" onClick={() => setContent(applyTemplate(content, template))}>
+              {template.label}
+            </button>
+          ))}
+          <small>Templates only fill empty fields.</small>
+        </div>
+      )}
+      {showArising && arising.items.length > 0 && (
+        <section className="mn-arising" aria-label="Matters arising">
+          <header>
+            <FiCornerDownRight />
+            <span>
+              <strong>Matters arising</strong>
+              <small>
+                {arising.items.length} open action {arising.items.length === 1 ? 'item' : 'items'} from earlier records in {placeName}
+                {arising.previous ? ` · last meeting ${formatDate(arising.previous.date, true)}` : ''}
+              </small>
+            </span>
+            {carried ? (
+              <span className="mn-arising-done">
+                <FiCheck /> Added to the agenda
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="mn-button mn-secondary"
+                disabled={!chosen.length}
+                onClick={() => {
+                  setContent({ ...content, agenda: appendToAgenda(content.agenda, agendaLines(chosen)) });
+                  setCarried(true);
+                }}
+              >
+                Add {chosen.length} to the agenda
+              </button>
+            )}
+          </header>
+          {!carried && (
+            <ul>
+              {arising.items.map((item) => {
+                const key = `${item.recordId}:${item.actionId}`;
+                return (
+                  <li key={key}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!skipped.includes(key)}
+                        onChange={(e) => setSkipped((all) => (e.target.checked ? all.filter((entry) => entry !== key) : [...all, key]))}
+                      />
+                      <span>
+                        {item.title}
+                        <small>
+                          {[item.assignee, item.dueDate && `due ${formatDate(item.dueDate)}`, `from “${item.recordTitle}”`].filter(Boolean).join(' · ')}
+                        </small>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
       <div className="mn-form-grid">
         <label className="mn-span-2">
           {event ? 'What are you recording?' : 'Record title'}
@@ -305,6 +505,7 @@ export default function RecordEditor({
         <p>
           <FiLock />
           Saved as a restricted draft
+          {keptAt && <span className="mn-kept"> · Kept on this device {keptAgo(keptAt)}</span>}
         </p>
         <button type="button" className="mn-button mn-secondary" onClick={onCancel}>
           Cancel
