@@ -22,6 +22,7 @@ import VotesView from './VotesView';
 import NotificationsView, { type VoteNotification } from './NotificationsView';
 import HistoryLinks from './HistoryLinks';
 import FutureWitnessView from './FutureWitnessView';
+import TimeBridgeView from './TimeBridgeView';
 import CalendarPanel from './CalendarPanel';
 import { buildCalendar, collectCalendarEvents } from '@/lib/minutes/calendar';
 import { canReadResolution, resolutionView, resultSentence, settle, type MinutesResolution, type ResolutionView } from '@/lib/minutes/resolutions';
@@ -164,6 +165,7 @@ type View =
   | 'votes'
   | 'notifications'
   | 'future'
+  | 'time_bridge'
   | 'profile'
   | 'settings';
 const viewNames: Record<View, string> = {
@@ -184,6 +186,7 @@ const viewNames: Record<View, string> = {
   votes: 'Votes',
   notifications: 'Notifications',
   future: 'Future Witness',
+  time_bridge: 'Time Bridge',
   profile: 'Your profile',
   settings: 'Workspace settings',
 };
@@ -487,7 +490,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ? isHQ || workspace.branches.length > 0
     : workspace?.kind === 'group' ? isHQ || (workspace.subspaces || []).length > 0 : false;
   const allowedViews = new Set<View>([
-    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'notifications', 'future', 'actions', 'goals', 'settings', 'profile',
+    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'notifications', 'future', 'time_bridge', 'actions', 'goals', 'settings', 'profile',
     ...(canWriteAnywhere || scoped.some((r) => r.authorId === identity.id && r.publication === 'draft') ? (['drafts'] as View[]) : []),
     ...(isReviewer ? (['approvals'] as View[]) : []),
     ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
@@ -1764,6 +1767,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ['votes', FiCheckSquare],
     ['notifications', FiBell],
     ['future', FiActivity],
+    ['time_bridge', FiClock],
     ['memories', FiHeart],
     ['quotes', FiMessageCircle],
     ['favorites', FiStar],
@@ -2137,7 +2141,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             <div className="mn-page-heading">
               <div>
                 <span className="mn-eyebrow">
-                  {['memories', 'profile', 'favorites', 'briefing', 'notifications', 'future'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
+                  {['memories', 'profile', 'favorites', 'briefing', 'notifications', 'future', 'time_bridge'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
                 </span>
                 <h1>
                   {view === 'overview'
@@ -2171,6 +2175,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                           ? 'Approved decisions, their follow-through, and your next steps.'
                                         : view === 'future'
                                           ? 'The expectations we recorded before we knew what happened.'
+                                        : view === 'time_bridge'
+                                          ? 'Tripwires, paths not taken, and letters to future readers.'
                                         : view === 'votes'
                                           ? 'Motions decided between meetings, by the people they affect.'
                                       : view === 'profile'
@@ -2178,7 +2184,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'future', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'future', 'time_bridge', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
@@ -2919,6 +2925,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   onOpenFuture={(id, recordId) => openRecordIn(id, recordId)} />}
                 {view === 'future' && <FutureWitnessView demo={demo} identityId={identity.id} workspace={workspace} member={member}
                   records={scoped} onOpenRecord={openRecordIn} />}
+                {view === 'time_bridge' && <TimeBridgeView demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                  records={scoped} onOpenRecord={openRecordIn} />}
                 {view === 'briefing' && (
                   <BriefingView
                     data={demo ? demoBriefing : briefingData}
@@ -3493,6 +3501,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 canLink={canCreate(member, selected.branchId, selected.subspaceId)}
                 onOpenRecord={openRecordIn} onOpenGoal={(id) => { switchWorkspace(id); navigate('goals'); }} />}
               {member && <FutureWitnessView key={`future:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
+              {member && <TimeBridgeView key={`time-bridge:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
                 records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
               {(selected.correctionOfId || correctionLinks?.correction) && (
                 <section className="mn-correction-trail" aria-label="Record correction trail">
