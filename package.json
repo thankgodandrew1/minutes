@@ -25,6 +25,7 @@
     "test:corrections": "node scripts/corrections-integration.mjs",
     "test:decisions": "node scripts/decisions-integration.mjs",
     "test:future": "node scripts/future-witness-integration.mjs",
+    "test:bridge": "node scripts/time-bridge-integration.mjs",
     "test:space-rollback": "tsx scripts/space-rollback-integration.mjs",
     "storage:check": "node scripts/inspect-storage.mjs",
     "start": "next start",

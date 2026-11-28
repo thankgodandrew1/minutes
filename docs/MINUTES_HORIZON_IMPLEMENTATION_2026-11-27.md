@@ -19,3 +19,5 @@ Unit tests cover vote delegation, attendance quorum, deleted-space privacy and o
 The notification centre refreshes on activity and does not deliver email or system push alerts. Offline drafting uses the saved role and workspace snapshot for editing; the server rechecks current permissions when queued work replays.
 
 The later [Future Witness implementation](MINUTES_FUTURE_WITNESS_2026-11-27.md) adds evidence-linked forecasts and Blind Chorus, which collects independent member estimates before revealing the group's expectation gap.
+
+The [Time Bridge implementation](MINUTES_TIME_BRIDGE_2026-11-28.md) adds precommitted reversal signals, preserved unchosen paths, and dated letters to future readers of the same approved source.

@@ -7971,3 +7971,32 @@
 .mn-chorus-range { color: #55495c; }
 .mn-chorus details ul { display: grid; gap: .5rem; padding-left: 1.2rem; }
 @media (max-width: 640px) { .mn-chorus-stats { grid-template-columns: 1fr; } }
+.mn-time-bridge { display: grid; gap: 1.2rem; max-width: 1040px; }
+.mn-time-bridge-embedded { max-width: none; margin: 1.5rem 0; padding: 1.25rem; border: 1px solid #ddd7cb; border-radius: 16px; background: #fcfbf7; }
+.mn-time-bridge-hero { padding: 1.8rem; border-radius: 18px; color: #fff; background: linear-gradient(120deg, #193c46, #2c6971 60%, #729798); }
+.mn-time-bridge-hero h2 { margin: .5rem 0; font-size: clamp(1.5rem, 3vw, 2.2rem); }
+.mn-time-bridge-hero p { max-width: 650px; margin: 0; color: #ebf7f4; line-height: 1.55; }
+.mn-time-bridge-hero .mn-eyebrow { color: #c9f4ed; }
+.mn-time-bridge-pulse { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.mn-time-bridge-pulse span { padding: .35rem .65rem; border: 1px solid #b7e1da; border-radius: 999px; background: #ffffff24; color: #fff; font-size: .85rem; font-weight: 700; }
+.mn-time-bridge-intro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
+.mn-time-bridge-intro div { display: grid; align-content: start; gap: .4rem; padding: 1.1rem; border: 1px solid #dce6e3; border-radius: 13px; background: #f6fbf9; }
+.mn-time-bridge-intro svg { width: 1.4rem; height: 1.4rem; color: #2d7472; }
+.mn-time-bridge-intro p { margin: 0; color: #526663; line-height: 1.45; }
+.mn-time-bridge-form, .mn-time-bridge-resolve { display: grid; gap: .9rem; padding: 1.2rem; }
+.mn-time-bridge-form label, .mn-time-bridge-resolve label { display: grid; gap: .35rem; font-weight: 700; }
+.mn-time-bridge-form input, .mn-time-bridge-form select, .mn-time-bridge-form textarea, .mn-time-bridge-resolve select, .mn-time-bridge-resolve textarea { width: 100%; padding: .7rem .8rem; border: 1px solid #cfdedb; border-radius: 9px; background: #fff; color: #263b3e; }
+.mn-time-bridge-list { display: grid; gap: 1rem; }
+.mn-time-bridge-card { display: grid; gap: .8rem; padding: 1.4rem; border-left: 4px solid #6a9b98; }
+.mn-time-bridge-due { border-left-color: #d89c48; }
+.mn-time-bridge-card h3 { margin: 0; font-size: 1.25rem; }
+.mn-time-bridge-body { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.mn-time-bridge-meta { display: flex; justify-content: space-between; gap: .75rem; color: #286462; font-size: .79rem; font-weight: 800; letter-spacing: .04em; }
+.mn-time-bridge-meta span { display: inline-flex; align-items: center; gap: .45rem; }
+.mn-time-bridge-note { padding: .7rem; border-radius: 9px; background: #e7f4f0; color: #315c57; }
+.mn-time-bridge-result { display: grid; gap: .35rem; padding: 1rem; border-radius: 11px; background: #eef5ef; }
+.mn-time-bridge-result p { margin: 0; }
+.mn-time-bridge-result button { justify-self: start; border: 0; background: transparent; color: #246766; font-weight: 700; cursor: pointer; }
+.mn-time-bridge-result small { color: #60716b; }
+.mn-time-bridge-resolve { border: 1px solid #dce6e3; border-radius: 11px; background: #f8fcfa; }
+@media (max-width: 700px) { .mn-time-bridge-intro { grid-template-columns: 1fr; } .mn-time-bridge-meta { flex-direction: column; } }

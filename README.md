@@ -47,6 +47,7 @@ The home page offers a clearly labelled demo when signed out, covering the core 
 - **On this day.** Memories brings back albums recorded around today's date in earlier years.
 - **Future Witness** lets a writer attach a dated, yes-or-no forecast and confidence estimate to an approved record. The original forecast stays fixed; a later approved record can settle the outcome and show a Brier score. Readers see forecasts only when they can read the source. Due tests appear in the notification centre for writers in the exact source space. The demo includes a sample.
 - **Blind Chorus** gives each source-record reader one independent, locked forecast and one estimate of what the group believes. Other answers and the original writer's probability remain hidden until the review date or settlement. The reveal shows the private-belief distribution, expected-consensus gap and group Brier score. Names and account IDs are never returned with the revealed answers; written signals may still identify their author.
+- **Time Bridge** connects three future-facing artifacts to an approved record: a **Tripwire** names an observable reason to change course and the response promised now; a **Path Not Taken** preserves an alternative and why it was set aside; a **Future Letter** opens on a chosen date for the people who can then read the source. Its writer and headquarters retain early oversight. Tripwires and paths can later be settled once with a separate, approved evidence record. The demo shows all three.
 
 ## Validation
 
@@ -64,6 +65,7 @@ npm run test:briefing
 npm run test:corrections
 npm run test:decisions
 npm run test:future
+npm run test:bridge
 npm run test:smoke
 npm run typecheck
 npm run build
@@ -108,3 +110,5 @@ See [the six-day pilot plan](docs/PILOT_PLAN.md) for completed work, remaining l
 The [horizon implementation notes](docs/MINUTES_HORIZON_IMPLEMENTATION_2026-11-27.md) cover briefing pagination and ranked search, voting notifications, proxy and attendance quorum, Ed25519 seals, offline drafting, deleted-space votes and reviewed history links. For offline drafting, open Minutes once while signed in on the device, then use **Offline drafting** from the app header. Set and back up `MINUTES_SEAL_SEED` before issuing production seals.
 
 [Future Witness notes](docs/MINUTES_FUTURE_WITNESS_2026-11-27.md) explain its review flow, access rules and scoring.
+
+[Time Bridge notes](docs/MINUTES_TIME_BRIDGE_2026-11-28.md) explain Tripwires, Paths Not Taken and Future Letters, including their evidence and access rules.
