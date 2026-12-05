@@ -260,7 +260,8 @@ export default function GoalsView({
                             {item.done && <FiCheck />}
                           </button>
                           <span>{item.title}</span>
-                          <span className="mn-avatar-stack mn-avatar-stack-small">
+                          {/* Everything in a personal space is yours, so names add nothing there. */}
+                          {workspace.kind !== 'personal' && <span className="mn-avatar-stack mn-avatar-stack-small">
                             {item.assigneeIds.slice(0, 3).map((id) => (
                               <span
                                 key={id}
@@ -270,7 +271,7 @@ export default function GoalsView({
                                 {initials(personName(id))}
                               </span>
                             ))}
-                          </span>
+                          </span>}
                         </li>
                       );
                     })}
@@ -546,7 +547,8 @@ function GoalDialog({
               onChange={(event) => setTargetDate(event.target.value)}
             />
           </label>
-          <label>
+          {/* A personal space has one place and one audience (you), so neither needs choosing. */}
+          {workspace.kind !== 'personal' && <label>
             Space
             <select
               value={scope}
@@ -567,11 +569,7 @@ function GoalDialog({
               }}
             >
               {(headquarters || goal) && (
-                <option value="">
-                  {workspace.kind === 'personal'
-                    ? 'Personal'
-                    : 'Whole workspace'}
-                </option>
+                <option value="">Whole workspace</option>
               )}
               {workspace.branches
                 .filter(
@@ -593,8 +591,8 @@ function GoalDialog({
                   </option>
                 ))}
             </select>
-          </label>
-          <label>
+          </label>}
+          {workspace.kind !== 'personal' && <label>
             Who can see it
             <select
               value={visibility}
@@ -608,7 +606,7 @@ function GoalDialog({
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
         </div>
         <fieldset className="mn-milestone-editor">
           <legend>Milestones</legend>
@@ -631,7 +629,7 @@ function GoalDialog({
                     )
                   }
                 />
-                <div
+                {workspace.kind !== 'personal' && <div
                   className="mn-assignee-chips"
                   aria-label={`People responsible for milestone ${index + 1}`}
                 >
@@ -668,7 +666,7 @@ function GoalDialog({
                       </button>
                     );
                   })}
-                </div>
+                </div>}
               </div>
               <button
                 type="button"

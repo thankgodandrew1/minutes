@@ -40,6 +40,7 @@ import {
 } from '@/lib/minutes/resolutions';
 import type { Workspace } from '@/lib/minutes/types';
 import { Dialog, formatDate, request, useConfirm } from './shared';
+import { voteOpenedEmail } from '@/lib/minutes/voteEmails';
 import type { ViewContext } from './context';
 
 type Tab = 'open' | 'decided' | 'all';
@@ -114,6 +115,7 @@ export default function VotesView({
   const [loading, setLoading] = useState(!demo);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [emailFor, setEmailFor] = useState<ResolutionView | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -424,6 +426,9 @@ export default function VotesView({
             <div className="mn-dialog-footer">
               {open.canManage && (
                 <>
+                  <button className="mn-button mn-secondary" onClick={() => setEmailFor(open)}>
+                    Preview the email
+                  </button>
                   <button className="mn-button mn-secondary" disabled={busy} onClick={() => manage(open, 'withdraw')}>
                     Withdraw
                   </button>
@@ -450,6 +455,40 @@ export default function VotesView({
           </div>
         </Dialog>
       )}
+      {emailFor && (() => {
+        // The same wording the server sends; the demo shows it without sending anything.
+        const email = voteOpenedEmail({
+          recipientName: 'Ada',
+          workspaceName: workspace.name,
+          placeName: emailFor.subspaceId || emailFor.branchId ? placeName(emailFor) : workspace.kind === 'group' ? 'the whole group' : 'the whole organization',
+          title: emailFor.title,
+          motion: emailFor.motion,
+          closesAt: emailFor.closesAt,
+          url: `${window.location.origin}/?workspaceId=${encodeURIComponent(workspace.id)}&view=votes`,
+          proposerName: emailFor.proposer,
+        });
+        return (
+          <Dialog title="The email voters receive" onClose={() => setEmailFor(null)} wide eyebrow="VOTE EMAIL">
+            <div className="mn-email-preview">
+              <p className="mn-vote-note">
+                {demo
+                  ? 'The demo never sends email. In a real workspace, everyone who can vote gets this when the vote opens, except the proposer and anyone who turned vote emails off in their profile.'
+                  : 'Sent when the vote opened to everyone who can vote, except the proposer and anyone who turned vote emails off in their profile. Each person sees their own name.'}
+              </p>
+              <dl>
+                <dt>Subject</dt>
+                <dd>{email.subject}</dd>
+              </dl>
+              <pre>{email.text}</pre>
+              <div className="mn-dialog-footer">
+                <button className="mn-button mn-secondary" onClick={() => setEmailFor(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </Dialog>
+        );
+      })()}
       {creating && member && (
         <NewMotion
           spaces={spaces}
@@ -474,8 +513,12 @@ export default function VotesView({
               confirmLabel: 'Open the vote',
             });
             if (!ok) return;
+            const others = eligibleVoters(fullWorkspace, place.branchId, place.subspaceId).filter((id) => id !== identity.id).length;
+            const people = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`;
             await run(async () => {
+              let message = '';
               if (demo) {
+                message = `Voting is open. In a real workspace, ${people(others)} would get an email about it; the demo never sends email.`;
                 const fields = parseResolution(input, new Date());
                 const stamp = new Date().toISOString();
                 const created: MinutesResolution = {
@@ -488,10 +531,13 @@ export default function VotesView({
               } else {
                 const data = await request('resolutions', 'POST', { workspaceId: workspace.id, ...input, branchId: place.branchId, subspaceId: place.subspaceId });
                 replace(data.resolution);
+                message = data.emailed
+                  ? `Voting is open. ${people(data.emailed)} ${data.emailed === 1 ? 'was' : 'were'} emailed, and it appears in their notifications.`
+                  : 'Voting is open. It appears in voters’ notifications.';
               }
               setCreating(false);
               setTab('open');
-              notify('Voting is open.');
+              notify(message);
             });
           }}
         />

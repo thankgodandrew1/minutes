@@ -20,6 +20,7 @@ import {
   type MinutesResolution,
 } from '@/lib/minutes/resolutions';
 import { workspaceForMember } from '@/lib/minutes/spaces';
+import { emailProxyAppointed, emailVoteOpened } from '@/lib/minutes/voteNotifier';
 import type { Member, Workspace } from '@/lib/minutes/types';
 
 /** Applies a change computed from the current document; retries when someone else voted at the same moment. */
@@ -93,7 +94,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             return document.toObject();
           })
         : (await ResolutionModel.create(build(workspace))).toObject();
-      return res.status(201).json({ resolution: viewFor(created as MinutesResolution, workspace, member) });
+      // Everyone who can vote hears about it by email too, unless they turned vote emails off.
+      const emailed = await emailVoteOpened(created as MinutesResolution, workspace);
+      return res.status(201).json({ resolution: viewFor(created as MinutesResolution, workspace, member), emailed });
     }
     if (typeof req.body.id !== 'string' || req.body.id.length > 100) throw new HttpError(400, 'Choose a vote.');
     const existing = (await ResolutionModel.findOne({ id: req.body.id, workspaceId: workspace.id }).lean()) as unknown as MinutesResolution | null;
@@ -112,6 +115,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return withdraw(live, member, now);
     });
     if (!saved) throw new HttpError(404, 'Vote not found.');
+    if (action === 'delegate') await emailProxyAppointed(saved, workspace, user.id, req.body.toId);
     return res.json({ resolution: viewFor(saved, workspace, member) });
   } catch (error) {
     if (error instanceof ResolutionError) return res.status(error.status).json({ error: error.message });

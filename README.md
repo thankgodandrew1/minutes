@@ -1,5 +1,7 @@
 # Minutes
 
+> **New here?** Read **[the complete guide](docs/MINUTES_GUIDE.md)**. It explains what Minutes does, how to use every part of it, how to run it and how to host it on Render.
+
 A home for meeting minutes, decisions, and shared history. The pilot centers on one workflow: branches create records, headquarters reviews them, and authorized administrators choose the publication audience.
 
 ## Start the local pilot
@@ -42,7 +44,11 @@ The home page offers a clearly labelled demo when signed out, covering the core 
 - **Print / PDF** produces a formal A4 minutes document: letterhead, reference number, numbered sections and resolutions, action-item table, approval line, signature blocks, and a DRAFT watermark until approved. Markdown export is also available.
 - **Verified records.** An approved record prints with a seal: a QR code, a verification link and a fingerprint (SHA-256) of the approved content. The link opens `/verify/<code>`, which confirms the record was approved in Minutes, by whom and when, and whether it is still current, archived, re-approved or publicly corrected. The code carries a signature only this server can issue (HMAC with a key derived from `AUTH_SECRET`), so codes cannot be guessed and altered database entries stop verifying. The page never shows the record's text; signed-in readers who can already open the record get a link to it. The QR encoder is built in (no dependency).
 - **Votes** decide motions between meetings (written resolutions). A writer puts a motion to a space; the people of that space when it opens can vote for, against or abstain, and change their vote until it closes. Simple, two-thirds or unanimous majorities, an optional quorum (abstentions count toward it), and secret or recorded ballots. Totals stay hidden until voting closes; it closes at the deadline, early when everyone has voted, or by the proposer or an administrator. Recorded votes name only voters the viewer can already see. A decided vote can be minuted as a draft record for the usual review.
+- **Vote emails.** When a vote opens, everyone who can vote is emailed (never the proposer, other branches or headquarters), and a proxy is emailed when someone asks them to vote for them. Each person can turn this off in their profile under **Email alerts**. Proposers and administrators can preview the email from the vote; the demo shows the preview and how many people would be emailed, and sends nothing.
 - **Your calendar.** From the profile, each person can create a private calendar link (iCalendar) that Google, Apple or Outlook calendars subscribe to: open actions assigned to them, the next meeting of each of their spaces, votes waiting for them and their goal targets. Every fetch re-applies current permissions; only a hash of the link's secret is stored; links can be replaced or turned off. The demo offers a downloadable sample.
+- **Navigation.** The sidebar is grouped into collapsible sections (Records, Decisions, Foresight, Keepsakes, Manage); collapsed sections still show waiting counts, the section holding the current page opens itself, and open sections are remembered per browser. The address keeps your workspace, page and open record, so a refresh returns you to the same place; opening Minutes without a link returns to the workspace you used last on that device.
+- **Personal spaces** show only what one person needs: no votes, approvals, members, branches or notification centre; one status per record (Draft, Finalized, Archived); no audience or assignee choices on goals; no Blind Chorus on personal forecasts.
+- **Overview** opens with the quote, goals in focus and the welcome and attention cards, then the counters, **Needs you** (every item waiting on you, with counts), **Coming up** (your next three weeks of due actions, meetings, vote deadlines and goal targets), **Follow-through** (share of agreed actions done, overdue actions, decisions and votes in the last 30 days), **Recent moments**, recent records and, per branch or space, when it last met and what waits for review.
 - **Meeting continuity.** A new meeting offers **matters arising**: open action items from the space's approved records, carried onto the agenda in one step. Templates (board, AGM, family meeting, project check-in, outreach, celebration, memorial, milestone) fill empty fields only. Unsaved work is kept on the device as you type and offered back if the editor closes or the connection drops; an offline notice explains this.
 - **On this day.** Memories brings back albums recorded around today's date in earlier years.
 - **Future Witness** lets a writer attach a dated, yes-or-no forecast and confidence estimate to an approved record. The original forecast stays fixed; a later approved record can settle the outcome and show a Brier score. Readers see forecasts only when they can read the source. Due tests appear in the notification centre for writers in the exact source space. The demo includes a sample.
@@ -64,6 +70,7 @@ npm run test:favorites
 npm run test:briefing
 npm run test:corrections
 npm run test:decisions
+npm run test:vote-emails
 npm run test:future
 npm run test:bridge
 npm run test:smoke

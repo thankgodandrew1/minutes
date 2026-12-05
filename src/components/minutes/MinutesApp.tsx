@@ -24,6 +24,8 @@ import HistoryLinks from './HistoryLinks';
 import FutureWitnessView from './FutureWitnessView';
 import TimeBridgeView from './TimeBridgeView';
 import CalendarPanel from './CalendarPanel';
+import EmailAlertsPanel from './EmailAlertsPanel';
+import OverviewInsights from './OverviewInsights';
 import { buildCalendar, collectCalendarEvents } from '@/lib/minutes/calendar';
 import { canReadResolution, resolutionView, resultSentence, settle, type MinutesResolution, type ResolutionView } from '@/lib/minutes/resolutions';
 import { projectBriefing, sortBriefing, type BriefingData } from '@/lib/minutes/briefing';
@@ -60,6 +62,7 @@ import {
   FiCalendar,
   FiChevronDown,
   FiChevronRight,
+  FiList,
   FiClock,
   FiCompass,
   FiDownload,
@@ -190,6 +193,27 @@ const viewNames: Record<View, string> = {
   profile: 'Your profile',
   settings: 'Workspace settings',
 };
+/** Sidebar sections. Items a role or a personal space cannot use are filtered out, and empty sections disappear. */
+const NAV_GROUPS: { id: string; label: string; defaultOpen: boolean; items: [View, typeof FiGrid][] }[] = [
+  { id: 'home', label: '', defaultOpen: true, items: [['overview', FiGrid], ['briefing', FiCompass], ['notifications', FiBell]] },
+  { id: 'records', label: 'Records', defaultOpen: true, items: [['records', FiFileText], ['drafts', FiEdit3], ['approvals', FiCheckCircle], ['archive', FiArchive]] },
+  { id: 'decisions', label: 'Decisions', defaultOpen: false, items: [['votes', FiCheckSquare], ['actions', FiList], ['goals', FiTarget]] },
+  { id: 'foresight', label: 'Foresight', defaultOpen: false, items: [['future', FiActivity], ['time_bridge', FiClock]] },
+  { id: 'keepsakes', label: 'Keepsakes', defaultOpen: false, items: [['memories', FiHeart], ['quotes', FiMessageCircle], ['favorites', FiStar]] },
+  { id: 'manage', label: 'Manage', defaultOpen: false, items: [['branches', FiLayers], ['subspaces', FiLayers], ['members', FiUsers]] },
+];
+const NAV_GROUPS_KEY = 'minutes-nav-groups';
+/** The workspace last used on this device, per person, so a fresh visit returns there. */
+const lastWorkspaceKey = (userId: string) => `minutes-last-workspace:${userId}`;
+function rememberedWorkspace(userId: string, spaces: { id: string }[]) {
+  try {
+    const id = localStorage.getItem(lastWorkspaceKey(userId));
+    if (id && spaces.some((space) => space.id === id)) return id;
+  } catch {
+    /* Storage unavailable: start with the first workspace. */
+  }
+  return spaces[0]?.id || '';
+}
 const icons = {
   private: FiLock,
   branch: FiLayers,
@@ -197,7 +221,18 @@ const icons = {
   workspace: FiUsers,
   public: FiGlobe,
 };
-function Status({ record }: { record: MinutesRecord }) {
+function Status({ record, personal = false }: { record: MinutesRecord; personal?: boolean }) {
+  if (personal) {
+    const state = record.publication === 'archived' ? 'Archived' : record.approval === 'approved' ? 'Finalized' : 'Draft';
+    return (
+      <div className="mn-record-states">
+        <span aria-label={`Status: ${state}`} className={`mn-status mn-status-${state === 'Finalized' ? 'approved' : state === 'Archived' ? 'archived' : 'draft'}`}>
+          <span />
+          {state}
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="mn-record-states">
       <span
@@ -228,6 +263,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const confirm = useConfirm();
   const router = useRouter();
   const handledRoute = useRef(false);
+  // Becomes true once the address has been applied, so the address is only rewritten from settled state.
+  const [placeReady, setPlaceReady] = useState(false);
   const demo = !user;
   // The whole demo starts from one sample; saved demo changes replace it after the first render.
   const [initialDemo] = useState<DemoState | null>(() => (demo ? demoState() : null));
@@ -245,6 +282,20 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [notice, setNotice] = useState('');
   const [voteNoticeCount, setVoteNoticeCount] = useState(0);
   const [mobile, setMobile] = useState(false);
+  // Which sidebar sections are open, remembered in this browser.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      setOpenGroups(JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) || '{}'));
+    } catch {
+      /* Unreadable: the defaults apply. */
+    }
+  }, []);
+  // Arriving on a page opens its section, so the current page is always visible in the sidebar.
+  useEffect(() => {
+    const group = NAV_GROUPS.find((entry) => entry.label && entry.items.some(([item]) => item === view));
+    if (group) setOpenGroups((all) => ((all[group.id] ?? group.defaultOpen) ? all : { ...all, [group.id]: true }));
+  }, [view]);
   const [workspaceMenu, setWorkspaceMenu] = useState(false);
   const [modal, setModal] = useState<
     'create' | 'workspace' | 'branch' | 'subspace' | 'invite' | 'permissions' | null
@@ -490,7 +541,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ? isHQ || workspace.branches.length > 0
     : workspace?.kind === 'group' ? isHQ || (workspace.subspaces || []).length > 0 : false;
   const allowedViews = new Set<View>([
-    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'notifications', 'future', 'time_bridge', 'actions', 'goals', 'settings', 'profile',
+    'overview', 'records', 'memories', 'quotes', 'favorites', 'briefing', 'future', 'time_bridge', 'actions', 'goals', 'settings', 'profile',
+    ...(personal ? [] : (['notifications'] as View[])),
     ...(canWriteAnywhere || scoped.some((r) => r.authorId === identity.id && r.publication === 'draft') ? (['drafts'] as View[]) : []),
     ...(isReviewer ? (['approvals'] as View[]) : []),
     ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
@@ -545,6 +597,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     // Wait for saved demo data, so the URL can choose among the visitor's own demo workspaces.
     if (!router.isReady || loading || handledRoute.current || (demo && !ready)) return;
     handledRoute.current = true;
+    setPlaceReady(true);
     if (
       typeof router.query.create === 'string' &&
       ['organization', 'group', 'personal'].includes(router.query.create)
@@ -602,7 +655,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         if (Array.isArray(parsed.workspaces) && parsed.workspaces.length && Array.isArray(parsed.records)) {
           setWorkspaces(parsed.workspaces);
           setRecords(parsed.records);
-          setWorkspaceId(parsed.workspaces[0].id);
+          setWorkspaceId(rememberedWorkspace('demo', parsed.workspaces));
           if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
           if (Array.isArray(parsed.quotes)) setQuotes(parsed.quotes.filter((quote) => quote.status !== 'cancelled'));
           if (Array.isArray(parsed.attachments)) {
@@ -661,7 +714,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       .then((data) => {
         if (!cancelled) {
           setWorkspaces(data.workspaces);
-          setWorkspaceId(data.workspaces[0]?.id || '');
+          setWorkspaceId(rememberedWorkspace(user?.id || 'demo', data.workspaces));
           try { localStorage.setItem('minutes-offline-context-v1', JSON.stringify({ user, workspaces: data.workspaces, savedAt: new Date().toISOString() })); }
           catch { /* Browser storage may be disabled. */ }
         }
@@ -814,17 +867,20 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     return () => clearTimeout(timeout);
   }, [notice]);
 
+  // Tabs differ by workspace kind; a tab from another kind of workspace falls back to "All records".
+  const recordFilter = personal
+    ? (['all', 'finalized', 'drafts'].includes(filter) ? filter : 'all')
+    : filter === 'finalized' ? 'all' : filter;
   const filtered = active
     .filter((r) => {
-      if (
-        view === 'drafts' &&
-        (r.authorId !== identity.id || r.publication !== 'draft')
-      )
-        return false;
+      // In a personal space a draft is anything not yet finalized; finalizing locks without publishing.
+      const isDraft = personal ? r.approval !== 'approved' : r.publication === 'draft';
+      if (view === 'drafts' && (r.authorId !== identity.id || !isDraft)) return false;
       if (view === 'approvals' && r.approval !== 'pending') return false;
-      if (filter === 'published' && r.publication !== 'published') return false;
-      if (filter === 'drafts' && r.publication !== 'draft') return false;
-      if (filter === 'review' && r.approval !== 'pending') return false;
+      if (recordFilter === 'published' && r.publication !== 'published') return false;
+      if (recordFilter === 'finalized' && r.approval !== 'approved') return false;
+      if (recordFilter === 'drafts' && !isDraft) return false;
+      if (recordFilter === 'review' && r.approval !== 'pending') return false;
       return (
         (branchFilter === 'all' || r.branchId === branchFilter || r.subspaceId === branchFilter) &&
         `${r.title} ${r.authorName} ${r.discussion}`
@@ -833,6 +889,24 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       );
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+  // Where you are lives in the address (workspace, page and open record), so a refresh returns you there.
+  useEffect(() => {
+    if (!placeReady || !workspaceId) return;
+    const next: Record<string, string> = { workspaceId };
+    if (view !== 'overview') next.view = view;
+    if (selectedId && records.some((record) => record.id === selectedId && record.workspaceId === workspaceId)) next.recordId = selectedId;
+    // Compare with the address bar itself: the router's copy can lag behind a pending replace.
+    const current = new URLSearchParams(window.location.search);
+    const same = Array.from(current.keys()).length === Object.keys(next).length && Object.entries(next).every(([key, value]) => current.get(key) === value);
+    if (!same) router.replace({ pathname: router.pathname, query: next }, undefined, { shallow: true, scroll: false });
+    try {
+      localStorage.setItem(lastWorkspaceKey(user?.id || 'demo'), workspaceId);
+    } catch {
+      /* Storage unavailable: the address still keeps your place. */
+    }
+    // router is stable for this purpose; reacting to its query would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeReady, workspaceId, view, selectedId, records, user?.id]);
   function navigate(next: View) {
     setView(next);
     setQuery('');
@@ -1759,28 +1833,19 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     anchor.click();
     URL.revokeObjectURL(url);
   }
-  const navigation: [View, typeof FiGrid][] = [
-    ['overview', FiGrid],
-    ['records', FiFileText],
-    ['drafts', FiEdit3],
-    ['approvals', FiCheckCircle],
-    ['votes', FiCheckSquare],
-    ['notifications', FiBell],
-    ['future', FiActivity],
-    ['time_bridge', FiClock],
-    ['memories', FiHeart],
-    ['quotes', FiMessageCircle],
-    ['favorites', FiStar],
-    ['briefing', FiCompass],
-  ];
-  const management: [View, typeof FiGrid][] = [
-    ['branches', FiLayers],
-    ['subspaces', FiLayers],
-    ['members', FiUsers],
-    ['actions', FiCheckCircle],
-    ['goals', FiTarget],
-    ['archive', FiArchive],
-  ];
+  const navBadge = (item: View) => (item === 'approvals' ? pending.length : item === 'notifications' ? voteNoticeCount : 0);
+  const groupOpen = (group: (typeof NAV_GROUPS)[number]) => openGroups[group.id] ?? group.defaultOpen;
+  function toggleGroup(id: string, open: boolean) {
+    setOpenGroups((all) => {
+      const next = { ...all, [id]: !open };
+      try {
+        localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* Storage unavailable: the choice lasts for this visit. */
+      }
+      return next;
+    });
+  }
 
   function recordTable(items: MinutesRecord[], overview = false) {
     return (
@@ -1791,7 +1856,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               <th>Record name</th>
               {!personal && <th>{workspace?.kind === 'group' ? 'Space' : 'Branch'}</th>}
               <th>Date</th>
-              <th>Approval / publication</th>
+              <th>{personal ? 'Status' : 'Approval / publication'}</th>
               <th>Visibility</th>
               <th>
                 <span className="mn-sr-only">Open record</span>
@@ -1823,7 +1888,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                       <span>
                         <strong>{record.title}</strong>
                         <small>
-                          {record.authorName} <span>·</span>{' '}
+                          {!personal && (
+                            <>
+                              {record.authorName} <span>·</span>{' '}
+                            </>
+                          )}
                           {record.type === 'meeting'
                             ? 'Meeting minutes'
                             : 'Event record'}
@@ -1838,7 +1907,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   </td>}
                   <td className="mn-date-cell">{formatDate(record.date)}</td>
                   <td>
-                    <Status record={record} />
+                    <Status record={record} personal={personal} />
                   </td>
                   <td>
                     <span className="mn-visibility">
@@ -1979,36 +2048,42 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               </div>
             )}
           </div>
-          <div className="mn-nav-label">WORKSPACE</div>
-          <nav aria-label="Workspace navigation">
-            {navigation.filter(([item]) => allowedViews.has(item)).map(([item, Icon]) => (
-              <button
-                key={item}
-                className={`mn-nav-item ${view === item ? 'mn-active' : ''}`}
-                onClick={() => navigate(item)}
-              >
-                <Icon />
-                <span>{viewNames[item]}</span>
-                {item === 'approvals' && pending.length > 0 && (
-                  <b>{pending.length}</b>
-                )}
-              </button>
-            ))}
-          </nav>
-          <div className="mn-nav-label">MANAGE</div>
-          <nav aria-label="Management navigation">
-            {management
-              .filter(([item]) => allowedViews.has(item))
-              .map(([item, Icon]) => (
+          <nav aria-label="Workspace navigation" className="mn-nav-groups">
+            {NAV_GROUPS.map((group) => {
+              const items = group.items.filter(([item]) => allowedViews.has(item));
+              if (!items.length) return null;
+              const links = items.map(([item, Icon]) => (
                 <button
                   key={item}
                   className={`mn-nav-item ${view === item ? 'mn-active' : ''}`}
+                  aria-current={view === item ? 'page' : undefined}
                   onClick={() => navigate(item)}
                 >
                   <Icon />
                   <span>{viewNames[item]}</span>
+                  {navBadge(item) > 0 && <b>{navBadge(item)}</b>}
                 </button>
-              ))}
+              ));
+              if (!group.label) return <div key={group.id} className="mn-nav-group">{links}</div>;
+              const open = groupOpen(group);
+              const hidden = open ? 0 : items.reduce((sum, [item]) => sum + navBadge(item), 0);
+              const holdsActive = items.some(([item]) => item === view);
+              return (
+                <div key={group.id} className={`mn-nav-group ${open ? 'mn-open' : ''}`}>
+                  <button
+                    className={`mn-nav-group-toggle ${!open && holdsActive ? 'mn-holds-active' : ''}`}
+                    aria-expanded={open}
+                    aria-controls={`nav-group-${group.id}`}
+                    onClick={() => toggleGroup(group.id, open)}
+                  >
+                    <span>{group.label}</span>
+                    {hidden > 0 && <b>{hidden}</b>}
+                    <FiChevronDown />
+                  </button>
+                  {open && <div id={`nav-group-${group.id}`}>{links}</div>}
+                </div>
+              );
+            })}
           </nav>
           <div className="mn-sidebar-bottom">
             {canWriteAnywhere && <div className="mn-memory-card">
@@ -2035,7 +2110,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               className="mn-nav-item"
               onClick={() =>
                 setNotice(
-                  'Start with a record, save a draft, then submit it for headquarters review. Approved records can be published to your chosen audience.'
+                  personal
+                    ? 'Start with a record and save a draft. Finalize it when it is complete: finalized records are locked, and you can publish one publicly if you choose.'
+                    : workspace?.kind === 'group'
+                      ? 'Start with a record, save a draft, then submit it to the group administrators for review. Approved records can be published to your chosen audience.'
+                      : 'Start with a record, save a draft, then submit it for headquarters review. Approved records can be published to your chosen audience.'
                 )
               }
             >
@@ -2150,7 +2229,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 </h1>
                 <p>
                   {view === 'overview'
-                    ? 'Your meetings, decisions, and shared history. All in one place.'
+                    ? personal
+                      ? 'Your notes, decisions and personal history. All in one place.'
+                      : 'Your meetings, decisions, and shared history. All in one place.'
                     : view === 'approvals'
                       ? 'Review branch records and decide what comes next.'
                       : view === 'branches'
@@ -2179,12 +2260,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                           ? 'Tripwires, paths not taken, and letters to future readers.'
                                         : view === 'votes'
                                           ? 'Motions decided between meetings, by the people they affect.'
+                                        : view === 'notifications'
+                                          ? 'What is waiting on you, across every workspace.'
                                       : view === 'profile'
                                         ? 'Your work and your places in Minutes.'
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'future', 'time_bridge', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'notifications', 'future', 'time_bridge', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
@@ -2261,79 +2344,6 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         </div>
                       </section>
                     )}
-                    <section
-                      className="mn-summary-grid"
-                      aria-label="Workspace summary"
-                    >
-                      {[
-                        {
-                          label: 'Total records',
-                          number: active.length,
-                          Icon: FiFileText,
-                          text: personal ? 'Your growing personal record' : 'Your growing shared memory',
-                          color: 'purple',
-                          target: 'records' as View,
-                        },
-                        {
-                          label: personal ? 'Finalized records' : 'Published records',
-                          number: active.filter((r) =>
-                            personal ? r.approval === 'approved' : r.publication === 'published'
-                          ).length,
-                          Icon: FiCheckCircle,
-                          text: personal ? 'Locked and kept for good' : 'Ready for their intended audience',
-                          color: 'green',
-                          target: 'records' as View,
-                        },
-                        personal
-                          ? {
-                              label: 'Drafts',
-                              number: active.filter((r) => r.approval !== 'approved').length,
-                              Icon: FiClock,
-                              text: 'Not finalized yet',
-                              color: 'amber',
-                              target: 'drafts' as View,
-                            }
-                          : {
-                              label: 'Awaiting review',
-                              number: pending.length,
-                              Icon: FiClock,
-                              text: pending.length
-                                ? isReviewer ? 'A fresh perspective needed' : `With ${reviewerNoun}`
-                                : 'Everything is up to date',
-                              color: 'amber',
-                              target: (isReviewer ? 'approvals' : 'records') as View,
-                            },
-                        {
-                          label: 'Open action items',
-                          number: tasks.filter((a) => !a.done).length,
-                          Icon: FiActivity,
-                          text: 'Small steps. Meaningful progress.',
-                          color: 'blue',
-                          target: 'actions' as View,
-                        },
-                      ].map(({ label, number, Icon, text, color, target }) => (
-                        <button
-                          className="mn-summary-card"
-                          key={label}
-                          onClick={() => {
-                            navigate(target);
-                            if (label === 'Published records')
-                              setFilter('published');
-                            if (label === 'Awaiting review' && !isReviewer)
-                              setFilter('review');
-                          }}
-                        >
-                          <div>
-                            <span>{label}</span>
-                            <span className={`mn-stat-icon mn-${color}`}>
-                              <Icon />
-                            </span>
-                          </div>
-                          <strong>{number.toString().padStart(2, '0')}</strong>
-                          <p>{text}</p>
-                        </button>
-                      ))}
-                    </section>
                     <div className="mn-spotlight-grid">
                       <section className="mn-welcome-card">
                         <div className="mn-welcome-copy">
@@ -2467,6 +2477,97 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         </button>
                       </section>}
                     </div>
+                    <section
+                      className="mn-summary-grid"
+                      aria-label="Workspace summary"
+                    >
+                      {[
+                        {
+                          label: 'Total records',
+                          number: active.length,
+                          Icon: FiFileText,
+                          text: personal ? 'Your growing personal record' : 'Your growing shared memory',
+                          color: 'purple',
+                          target: 'records' as View,
+                        },
+                        {
+                          label: personal ? 'Finalized records' : 'Published records',
+                          number: active.filter((r) =>
+                            personal ? r.approval === 'approved' : r.publication === 'published'
+                          ).length,
+                          Icon: FiCheckCircle,
+                          text: personal ? 'Locked and kept for good' : 'Ready for their intended audience',
+                          color: 'green',
+                          target: 'records' as View,
+                        },
+                        personal
+                          ? {
+                              label: 'Drafts',
+                              number: active.filter((r) => r.approval !== 'approved').length,
+                              Icon: FiClock,
+                              text: 'Not finalized yet',
+                              color: 'amber',
+                              target: 'drafts' as View,
+                            }
+                          : {
+                              label: 'Awaiting review',
+                              number: pending.length,
+                              Icon: FiClock,
+                              text: pending.length
+                                ? isReviewer ? 'A fresh perspective needed' : `With ${reviewerNoun}`
+                                : 'Everything is up to date',
+                              color: 'amber',
+                              target: (isReviewer ? 'approvals' : 'records') as View,
+                            },
+                        {
+                          label: 'Open action items',
+                          number: tasks.filter((a) => !a.done).length,
+                          Icon: FiActivity,
+                          text: 'Small steps. Meaningful progress.',
+                          color: 'blue',
+                          target: 'actions' as View,
+                        },
+                      ].map(({ label, number, Icon, text, color, target }) => (
+                        <button
+                          className="mn-summary-card"
+                          key={label}
+                          onClick={() => {
+                            navigate(target);
+                            if (label === 'Published records')
+                              setFilter('published');
+                            if (label === 'Awaiting review' && !isReviewer)
+                              setFilter('review');
+                          }}
+                        >
+                          <div>
+                            <span>{label}</span>
+                            <span className={`mn-stat-icon mn-${color}`}>
+                              <Icon />
+                            </span>
+                          </div>
+                          <strong>{number.toString().padStart(2, '0')}</strong>
+                          <p>{text}</p>
+                        </button>
+                      ))}
+                    </section>
+                    {fullWorkspace && (
+                      <OverviewInsights
+                        demo={demo}
+                        identity={identity}
+                        workspace={workspace}
+                        fullWorkspace={fullWorkspace}
+                        member={member}
+                        records={scoped}
+                        goals={scopedGoals}
+                        progress={demo ? demoTaskProgress : []}
+                        demoVotes={demo ? demoVotes : undefined}
+                        demoMemories={demo ? demoMemories : undefined}
+                        pendingReview={isReviewer ? pending.length : 0}
+                        publishable={personal || !member ? 0 : active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish')).length}
+                        onNavigate={(to) => navigate(to)}
+                        onOpenRecord={openRecord}
+                      />
+                    )}
                     <section className="mn-panel mn-record-panel">
                       <div className="mn-section-title mn-panel-heading">
                         <div>
@@ -2523,12 +2624,25 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                               </span>
                               <span>
                                 <strong>{place.name}</strong>
-                                <small>
-                                  {place.id
-                                    ? scoped.filter((r) => r.branchId === place.id || r.subspaceId === place.id).length
-                                    : workspace.kind === 'group' ? scoped.filter((r) => !r.subspaceId).length : scoped.length}{' '}
-                                  records
-                                </small>
+                                {(() => {
+                                  // How each space is doing: records, when it last met, and what waits for review.
+                                  const here = place.id
+                                    ? scoped.filter((r) => r.branchId === place.id || r.subspaceId === place.id)
+                                    : workspace.kind === 'group' ? scoped.filter((r) => !r.subspaceId) : scoped;
+                                  const lastMet = here
+                                    .filter((r) => r.type === 'meeting' && r.publication !== 'archived')
+                                    .map((r) => r.date)
+                                    .sort()
+                                    .pop();
+                                  const waiting = isReviewer ? here.filter((r) => r.approval === 'pending').length : 0;
+                                  return (
+                                    <small>
+                                      {here.length} {here.length === 1 ? 'record' : 'records'}
+                                      {lastMet ? ` · last met ${formatDate(lastMet)}` : ''}
+                                      {waiting ? ` · ${waiting} to review` : ''}
+                                    </small>
+                                  );
+                                })()}
                               </span>
                               <FiChevronRight />
                             </button>
@@ -2549,8 +2663,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         <div>
                           <h3>Created today. Kept for tomorrow.</h3>
                           <p>
-                            Restricted drafts. Clear approvals. A history that
-                            stays.
+                            {personal
+                              ? 'Private drafts. Finalized records. A history that stays.'
+                              : 'Restricted drafts. Clear approvals. A history that stays.'}
                           </p>
                         </div>
                       </section>
@@ -2565,15 +2680,22 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         role="group"
                         aria-label="Filter records"
                       >
-                        {[
-                          ['all', 'All records'],
-                          ['published', 'Published'],
-                          ['drafts', 'Drafts'],
-                          ['review', 'In review'],
-                        ].map(([key, label]) => (
+                        {(personal
+                          ? [
+                              ['all', 'All records'],
+                              ['finalized', 'Finalized'],
+                              ['drafts', 'Drafts'],
+                            ]
+                          : [
+                              ['all', 'All records'],
+                              ['published', 'Published'],
+                              ['drafts', 'Drafts'],
+                              ['review', 'In review'],
+                            ]
+                        ).map(([key, label]) => (
                           <button
                             key={key}
-                            className={filter === key ? 'mn-tab-active' : ''}
+                            className={recordFilter === key ? 'mn-tab-active' : ''}
                             onClick={() => setFilter(key)}
                           >
                             {label}
@@ -2618,7 +2740,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                       {filtered.length}{' '}
                       {filtered.length === 1 ? 'record' : 'records'}{' '}
                       <span>
-                        Only records you’re allowed to access appear here.
+                        {personal
+                          ? 'Only you can see these, unless you publish one publicly.'
+                          : 'Only records you’re allowed to access appear here.'}
                       </span>
                     </div>
                   </section>
@@ -2924,6 +3048,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 })} onOpen={(id) => { switchWorkspace(id); navigate('votes'); }}
                   onOpenFuture={(id, recordId) => openRecordIn(id, recordId)} />}
                 {view === 'future' && <FutureWitnessView demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                  personalWorkspaceIds={workspaces.filter((space) => space.kind === 'personal').map((space) => space.id)}
                   records={scoped} onOpenRecord={openRecordIn} />}
                 {view === 'time_bridge' && <TimeBridgeView demo={demo} identityId={identity.id} workspace={workspace} member={member}
                   records={scoped} onOpenRecord={openRecordIn} />}
@@ -2954,6 +3079,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         <button className="mn-button mn-secondary" onClick={resetDemo}>Reset the demo</button>
                       </>
                     )}>
+                    <EmailAlertsPanel demo={demo} />
                     <CalendarPanel demo={demo} sample={demo ? demoCalendar : undefined} />
                   </ProfileView>
                 )}
@@ -3501,7 +3627,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 canLink={canCreate(member, selected.branchId, selected.subspaceId)}
                 onOpenRecord={openRecordIn} onOpenGoal={(id) => { switchWorkspace(id); navigate('goals'); }} />}
               {member && <FutureWitnessView key={`future:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
-                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
+                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn}
+                personalWorkspaceIds={workspaces.filter((space) => space.kind === 'personal').map((space) => space.id)} />}
               {member && <TimeBridgeView key={`time-bridge:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
                 records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
               {(selected.correctionOfId || correctionLinks?.correction) && (
