@@ -24,6 +24,7 @@
     "test:briefing": "node scripts/briefing-integration.mjs",
     "test:corrections": "node scripts/corrections-integration.mjs",
     "test:decisions": "node scripts/decisions-integration.mjs",
+    "test:vote-emails": "node scripts/vote-email-integration.mjs",
     "test:future": "node scripts/future-witness-integration.mjs",
     "test:bridge": "node scripts/time-bridge-integration.mjs",
     "test:space-rollback": "tsx scripts/space-rollback-integration.mjs",

@@ -27,15 +27,20 @@ This note covers five additions built alongside the briefing and correction work
 - **No new external service and no AI processing of record text.** This follows the briefing note's principle: any future assistant must be opt-in per workspace, retrieve only authorized records, and cite its sources.
 - **No new dependency.** Installing a QR library was blocked in this environment, so the encoder is local: 254 lines, tested, and decoded by an independent reader.
 
-## Left for later
+## Follow-ups: all done
 
-- Notify eligible voters when a vote opens, by email or a notification centre (fits the planned review inbox).
-- Proxy votes, and quorum based on attendance as well as ballots, for annual general meetings.
-- Signing the seal with an asymmetric key (Ed25519) so that copies can be verified offline, plus a public key page.
-- A service worker for fully offline drafting and installing as an app. Drafts already survive on the device; queued saves do not yet replay automatically.
-- Votes in branches or subspaces that are later deleted: they stay readable to headquarters and close without quorum. The space-deletion flow could close or relocate them explicitly.
+Everything this note first listed as "left for later" has shipped:
+
+| Follow-up | Status |
+| --- | --- |
+| Tell voters when a vote opens | **Done twice over.** An in-app notification centre and bell (27 November, see [MINUTES_HORIZON_IMPLEMENTATION_2026-11-27.md](MINUTES_HORIZON_IMPLEMENTATION_2026-11-27.md)). **Email** (5 December): everyone who can vote is emailed when a vote opens, except the proposer, and a proxy is emailed when someone asks them to vote for them. Each person can turn vote emails off in their profile ("Email me when a vote needs me"); the choice is stored per person in `minutes_preferences`. Failed deliveries are logged by type only and never undo the vote. The demo previews the email and says how many people would receive it, without sending anything. |
+| Proxy votes and attendance quorum | Done (27 November). |
+| Offline-verifiable seals (Ed25519) and a public key page | Done (27 November): `/seal-key`. |
+| Offline drafting with a service worker, replaying queued saves | Done (27 November). |
+| Votes in deleted branches or subspaces | Done (27 November): closed as no quorum, kept for headquarters, former space name recorded. |
 
 ## Tests
 
 - Unit tests: `tests/resolutions.test.mjs`, `tests/seal.test.mjs`, `tests/calendar.test.mjs`, `tests/continuity.test.mjs` and `tests/albums.test.mjs`. They include a decoder that reads each generated QR code back.
 - Connected: `npm run test:decisions` runs eight checks against the running server and MongoDB, covering votes, seals (including a published correction) and calendar feeds.
+- Vote emails: `tests/vote-emails.test.mjs` covers the wording; `npm run test:vote-emails` checks, against the server's local outbox, who is emailed (eligible voters only, never the proposer, other branches, headquarters or anyone who opted out) and the proxy email.

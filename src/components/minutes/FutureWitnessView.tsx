@@ -49,6 +49,7 @@ export default function FutureWitnessView({
   records,
   sourceRecord,
   onOpenRecord,
+  personalWorkspaceIds = [],
 }: {
   demo: boolean;
   identityId: string;
@@ -57,6 +58,8 @@ export default function FutureWitnessView({
   records: MinutesRecord[];
   sourceRecord?: MinutesRecord;
   onOpenRecord: (workspaceId: string, recordId: string) => void;
+  /** Blind Chorus gathers several members' estimates, so personal spaces (one person) do not show it. */
+  personalWorkspaceIds?: string[];
 }) {
   const [items, setItems] = useState<WitnessView[]>([]);
   const [loading, setLoading] = useState(!demo);
@@ -585,7 +588,7 @@ export default function FutureWitnessView({
                   {new Date(item.createdAt).toLocaleDateString('en-GB')}
                 </small>
               </div>
-              <BlindChorus
+              {!personalWorkspaceIds.includes(item.workspaceId) && <BlindChorus
                 demo={demo}
                 identityId={identityId}
                 workspaceId={item.workspaceId}
@@ -593,7 +596,7 @@ export default function FutureWitnessView({
                 reviewAt={item.reviewAt}
                 status={item.status}
                 outcome={item.outcome}
-              />
+              />}
               {item.status !== 'open' && (
                 <div className="mn-future-result">
                   <FiCheckCircle />
