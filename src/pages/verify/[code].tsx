@@ -4,6 +4,7 @@ import type { GetServerSideProps } from 'next';
 import { FiAlertTriangle, FiBookOpen, FiCheckCircle, FiShield } from 'react-icons/fi';
 import RecordModel from '@/models/MinutesRecord';
 import WorkspaceModel from '@/models/MinutesWorkspace';
+import { SignoffModel } from '@/models/MinutesCollaboration';
 import { connectToDatabase } from '@/utils/db';
 import { getSession } from '@/lib/auth/server';
 import { authConfigured } from '@/lib/minutes/server';
@@ -27,6 +28,8 @@ interface Verified {
   correctedAt: string | null;
   /** This record is itself a correction of an earlier one. */
   isCorrection: boolean;
+  /** Chairperson and secretary who confirmed this approval in Minutes. */
+  signoffs: { label: string; name: string; at: string }[];
   /** Links to the full text only for people who may already read it. */
   openUrl: string | null;
   publicUrl: string | null;
@@ -98,6 +101,14 @@ export default function VerifyPage(props: Props) {
                   {moment(props.record.approvedAt)} by {props.record.approvedBy}
                 </dd>
               </div>
+              {props.record.signoffs.map((signoff) => (
+                <div key={signoff.label}>
+                  <dt>Signed by {signoff.label.toLowerCase()}</dt>
+                  <dd>
+                    {signoff.name} · {moment(signoff.at)}
+                  </dd>
+                </div>
+              ))}
               {props.record.laterApprovalAt && (
                 <div>
                   <dt>Newer approval</dt>
@@ -204,13 +215,20 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
   })
     .select('history updatedAt -_id')
     .lean()) as unknown as Pick<MinutesRecord, 'history' | 'updatedAt'> | null;
+  // Sign-offs belong to one approval, so only those made for the approval on this copy are shown.
+  const kind = kindOf(verified.approval.content.type);
+  const signoffs = ((await SignoffModel.find({ recordId: record.id, approvalAt: verified.approval.at })
+    .select('role name at -_id')
+    .lean()) as unknown as { role: 'chair' | 'secretary'; name: string; at: string }[])
+    .sort((a, b) => (a.role === b.role ? 0 : a.role === 'chair' ? -1 : 1))
+    .map((entry) => ({ label: entry.role === 'chair' ? kind.chairperson : kind.secretary, name: entry.name, at: new Date(entry.at).toISOString() }));
   const correctedAt = correction ? [...(correction.history || [])].reverse().find((event) => event.action === 'approve')?.at || correction.updatedAt : null;
   return {
     props: {
       result: 'verified',
       record: {
         title: verified.approval.content.title,
-        kind: kindOf(verified.approval.content.type).noun,
+        kind: kind.noun,
         date: verified.approval.content.date,
         workspace: workspace?.name || 'a Minutes workspace',
         approvedAt: verified.approval.at,
@@ -220,6 +238,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
         laterApprovalAt: verified.status === 'superseded' && verified.latest ? verified.latest.at : null,
         correctedAt,
         isCorrection: !!record.correctionOfId,
+        signoffs,
         openUrl,
         publicUrl: isPublic && verified.status === 'current' ? `/public/${encodeURIComponent(record.id)}` : null,
       },

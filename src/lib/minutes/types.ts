@@ -1,5 +1,6 @@
 export type WorkspaceKind = 'organization' | 'group' | 'personal';
 import type { RoleId } from './roles';
+import type { PrintColor } from './printColors';
 import type {
   APPROVAL_STATES,
   PUBLICATION_STATES,
@@ -44,6 +45,12 @@ export interface Workspace {
   subspaces?: Subspace[];
   subspaceRevision?: number;
   branchRevision?: number;
+  /** A sentence or two about what the workspace is for, shown to its members. */
+  description?: string;
+  /** Accent colour for printed and PDF records. */
+  printColor?: PrintColor;
+  /** Owner opt-in: members who write records may draft them from rough notes with AI. */
+  aiDrafting?: boolean;
   createdAt: string;
 }
 export interface ActionItem {
@@ -90,6 +97,11 @@ export interface MinutesRecord extends RecordContent {
   approval: Approval;
   publication: Publication;
   reviewNote?: string;
+  /**
+   * Who reviews a submitted branch or subspace record: its own administrators (the default),
+   * or headquarters when headquarters asked for it. Headquarters records are always reviewed there.
+   */
+  reviewBy?: ReviewBy;
   createdAt: string;
   updatedAt: string;
   revision: number;
@@ -97,6 +109,7 @@ export interface MinutesRecord extends RecordContent {
   historyVisible?: boolean;
 }
 export type RecordAction = (typeof RECORD_ACTIONS)[number];
+export type ReviewBy = 'space' | 'headquarters';
 export { roleLabels } from './roles';
 export const emptyContent = (): RecordContent => ({
   title: '',

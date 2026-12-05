@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { printColorOf } from '@/lib/minutes/printColors';
 import { createPortal } from 'react-dom';
 import { kindOf } from '@/lib/minutes/recordKinds';
 import {
@@ -10,6 +11,7 @@ import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
 import type { CorrectionLink } from '@/lib/minutes/corrections';
 import { formatDate, initials } from './shared';
 import RecordSeal from './RecordSeal';
+import { PrintSignatures } from './SignOff';
 
 /** Splits "1. Item" / "- Item" lines into clean list entries. */
 function items(text: string) {
@@ -76,7 +78,12 @@ export default function PrintDocument({
   const kind = kindOf(record.type);
 
   return createPortal(
-    <article className="mn-print-document" aria-hidden="true">
+    <article
+      className="mn-print-document"
+      aria-hidden="true"
+      // The workspace chooses the accent colour of its printed records.
+      style={{ '--mn-print-accent': printColorOf(workspace.printColor).accent, '--mn-print-tint': printColorOf(workspace.printColor).tint } as CSSProperties}
+    >
       {!approved && <div className="mn-print-watermark">DRAFT</div>}
       <header className="mn-print-letterhead">
         <div className="mn-print-org">
@@ -203,20 +210,7 @@ export default function PrintDocument({
               ? 'Submitted for review — not yet approved.'
               : 'This is a draft and has not been approved.'}
         </p>
-        <div className="mn-print-signatures">
-          {[
-            [kind.chairperson, record.chairperson],
-            [kind.secretary, recorder],
-          ].map(([role, name]) => (
-            <div key={role}>
-              <span className="mn-print-line" />
-              <strong>{name || ' '}</strong>
-              <small>{role}</small>
-              <span className="mn-print-line mn-print-date-line" />
-              <small>Date</small>
-            </div>
-          ))}
-        </div>
+        <PrintSignatures record={record} demo={demo} recorder={recorder} />
         {approved && <RecordSeal record={record} demo={demo} />}
       </section>
       <footer className="mn-print-footer">

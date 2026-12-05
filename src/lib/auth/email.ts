@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { appOrigin, emailConfigured, emailMode } from './config';
+import { sendViaApi } from './emailApi';
 
 export async function sendAuthEmail(message: {
   to: string;
@@ -26,6 +27,7 @@ export async function sendAuthEmail(message: {
     );
     return;
   }
+  if (emailMode() === 'api') return sendViaApi(message);
   const port = Number(process.env.SMTP_PORT || 587);
   const transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST,

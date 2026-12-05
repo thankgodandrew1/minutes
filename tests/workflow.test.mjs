@@ -12,7 +12,7 @@ import {
   assignableRoles,
   hasPresetPermission,
 } from '../src/lib/minutes/roles.ts';
-import { canAct, canEdit, canRead, recordForReader } from '../src/lib/minutes/permissions.ts';
+import { canAct, canEdit, canRead, onHeadquartersList, recordForReader, reviewedAtHeadquarters } from '../src/lib/minutes/permissions.ts';
 import {
   rejectCustomGrants,
   validateAssignment,
@@ -68,11 +68,18 @@ test('exactly five fixed role presets are defined, with no unknown-role privileg
     assert.equal(hasPresetPermission(role, 'workspace_oversight'), false);
 });
 test('preset capabilities constrain approval and editing independently', () => {
-  const pending = { ...draft(), approval: 'pending' };
-  for (const actor of [owner, head])
+  // Submitted to the branch's own administrators (the default).
+  const pending = { ...draft(), approval: 'pending', reviewBy: 'space' };
+  for (const actor of [owner, head, admin])
     assert.equal(canAct(pending, actor, 'approve'), true);
-  for (const actor of [admin, secretary, member])
+  for (const actor of [secretary, member])
     assert.equal(canAct(pending, actor, 'approve'), false);
+  // Sent to headquarters: the branch admin no longer decides.
+  const toHeadquarters = { ...pending, reviewBy: 'headquarters' };
+  for (const actor of [owner, head])
+    assert.equal(canAct(toHeadquarters, actor, 'approve'), true);
+  for (const actor of [admin, secretary, member])
+    assert.equal(canAct(toHeadquarters, actor, 'approve'), false);
   assert.equal(canEdit(draft(), secretary), true);
   assert.equal(canEdit(draft(), member), false);
 });
@@ -302,4 +309,49 @@ test('every new history event snapshots the three fields, actor, and content sep
   assert.equal(event.note, 'Reviewed');
   assert.equal('history' in event.content, false);
   assert.equal('approval' in event.content, false);
+});
+
+test('a branch record is reviewed in its branch unless the writer sends it to headquarters', () => {
+  const local = change(draft(), secretary, 'submit');
+  assert.equal(local.reviewBy, 'space');
+  assert.equal(reviewedAtHeadquarters(local), false);
+  assert.equal(canAct(local, admin, 'approve'), true);
+  assert.equal(canAct(local, admin, 'request_changes'), true);
+  const approved = change(local, admin, 'approve');
+  assert.equal(canAct(approved, admin, 'publish'), true);
+
+  const sent = change(draft(), secretary, 'submit', { reviewBy: 'headquarters' });
+  assert.equal(sent.reviewBy, 'headquarters');
+  assert.equal(canAct(sent, admin, 'approve'), false);
+  assert.equal(canAct(sent, head, 'approve'), true);
+
+  // Headquarters records always go to headquarters, whatever is asked.
+  const hq = change({ ...draft(), branchId: null, authorId: 'head' }, head, 'submit', { reviewBy: 'space' });
+  assert.equal(hq.reviewBy, 'headquarters');
+});
+test('records submitted before routing existed stay with headquarters', () => {
+  const legacy = { ...draft(), approval: 'pending' };
+  delete legacy.reviewBy;
+  assert.equal(reviewedAtHeadquarters(legacy), true);
+  assert.equal(canAct(legacy, admin, 'approve'), false);
+  assert.equal(canAct(legacy, head, 'approve'), true);
+});
+test("a branch's own records stay off headquarters' list until shared or sent there", () => {
+  const internal = { ...draft(), reviewBy: 'space', approval: 'approved', publication: 'published', visibility: 'branch' };
+  assert.equal(onHeadquartersList(internal), false);
+  assert.equal(onHeadquartersList({ ...internal, visibility: 'workspace' }), true);
+  assert.equal(onHeadquartersList({ ...internal, reviewBy: 'headquarters' }), true);
+  assert.equal(onHeadquartersList({ ...internal, branchId: null }), true);
+  // Headquarters can still read it: the list is a view, not a permission.
+  assert.equal(canRead(internal, head), true);
+});
+test('subspace administrators review and publish their subspace records', () => {
+  const subAdmin = { userId: 'sa', role: 'member', branchIds: [], subspaceGrants: [{ subspaceId: 'reunion', access: 'admin' }] };
+  const writer = { userId: 'w', role: 'member', branchIds: [], subspaceGrants: [{ subspaceId: 'reunion', access: 'editor' }] };
+  const record = { ...draft(), branchId: null, subspaceId: 'reunion', authorId: 'w', visibility: 'subspace' };
+  const pending = change(record, writer, 'submit');
+  assert.equal(canAct(pending, subAdmin, 'approve'), true);
+  const approved = change(pending, subAdmin, 'approve');
+  assert.equal(canAct(approved, subAdmin, 'publish'), true);
+  assert.equal(canAct(approved, writer, 'publish'), false);
 });

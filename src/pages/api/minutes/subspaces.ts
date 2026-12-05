@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import WorkspaceModel from '@/models/MinutesWorkspace';
@@ -14,8 +15,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (workspace.kind !== 'group' || !isHeadquarters(member))
       throw new HttpError(403, 'Only group administrators can change subspaces.');
     // Deleting is two-step: a destination for the records, then the subspace name typed exactly.
-    if (req.method === 'DELETE')
-      return res.json(await deleteSpace(workspace, user, 'subspace', req.body));
+    if (req.method === 'DELETE') {
+      const name = workspace.subspaces?.find((item) => item.id === req.body.id || item.id === req.body.subspaceId)?.name || 'a subspace';
+      const outcome = await deleteSpace(workspace, user, 'subspace', req.body);
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'subspace.deleted', summary: `deleted the subspace ${name} (${outcome.moved} ${outcome.moved === 1 ? 'record' : 'records'} moved)`, targetType: 'subspace', targetId: outcome.deleted,
+      });
+      return res.json(outcome);
+    }
     const name = stringField(req.body.name, 'subspace name', 100, true);
     if (workspace.subspaces?.some((space) => space.name.toLowerCase() === name.toLowerCase()))
       throw new HttpError(409, 'A subspace with this name already exists.');
@@ -28,6 +35,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       { runValidators: true }
     );
     if (!updated.modifiedCount) throw new HttpError(409, 'Subspace or access changed. Reload and try again.');
+    await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+      action: 'subspace.created', summary: `created the subspace ${subspace.name}`, targetType: 'subspace', targetId: subspace.id, subspaceId: subspace.id,
+    });
     return res.status(201).json({ subspace, subspaceRevision: revision + 1 });
   } catch (error) { return apiError(res, error); }
 }

@@ -48,7 +48,7 @@ export function workflowChanges(
   record: MinutesRecord,
   member: Member,
   action: unknown,
-  input: { content?: unknown; visibility?: unknown; note?: unknown } = {}
+  input: { content?: unknown; visibility?: unknown; note?: unknown; reviewBy?: unknown } = {}
 ): Partial<MinutesRecord> {
   if (
     typeof action !== 'string' ||
@@ -70,7 +70,12 @@ export function workflowChanges(
         throw new WorkflowError(400, 'Provide record content.');
       return parseContent(input.content as Record<string, unknown>);
     case 'submit':
-      return { approval: 'pending', reviewNote: '' };
+      // A space's own administrators review its records unless the writer sends them to headquarters.
+      return {
+        approval: 'pending',
+        reviewNote: '',
+        reviewBy: (!record.branchId && !record.subspaceId) || input.reviewBy === 'headquarters' ? 'headquarters' : 'space',
+      };
     case 'approve':
       return { approval: 'approved', reviewNote: '' };
     case 'request_changes':

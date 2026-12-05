@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import RecordModel from '@/models/MinutesRecord';
@@ -92,6 +93,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       updatedAt: now,
       history: [],
       reviewNote: '',
+      reviewBy: 'space',
     };
     const document = { ...initial, history: [historyEvent(initial, user, 'Proposed correction', now, reason)] };
     const create = async () => {
@@ -116,6 +118,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return document as MinutesRecord;
         })
       : await create();
+    await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+      action: 'correction.proposed', summary: `proposed a correction to “${created.title}”`, targetType: 'record', targetId: created.id,
+      branchId: created.branchId, subspaceId: created.subspaceId || null,
+    });
     return res.status(201).json({ record: created });
   } catch (error) {
     if (typeof error === 'object' && error && 'code' in error && error.code === 11000)

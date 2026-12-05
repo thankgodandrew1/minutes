@@ -1,7 +1,11 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomBytes } from 'crypto';
 import WorkspaceModel from '@/models/MinutesWorkspace';
-import { appOrigin } from '@/lib/auth/config';
+import { appOrigin, emailConfigured } from '@/lib/auth/config';
+import { sendAuthEmail } from '@/lib/auth/email';
+import { invitationEmail } from '@/lib/minutes/emailTemplates';
+import { roleLabels } from '@/lib/minutes/roles';
 import {
   authenticated,
   apiError,
@@ -165,6 +169,9 @@ export default async function handler(
           409,
           'You already belong to this workspace or the invitation was used.'
         );
+      await recordAudit(workspace, { id: user.id, name: user.name }, {
+        action: 'invitation.accepted', summary: 'accepted an invitation and joined', targetType: 'member', targetId: user.id,
+      });
       return res.json({ workspaceId: workspace.id });
     }
 
@@ -192,6 +199,11 @@ export default async function handler(
       );
       if (!result.modifiedCount)
         throw new HttpError(409, 'Invitations changed. Reload and try again.');
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'invitation.revoked', summary: `revoked the invitation for ${target.email}`, targetType: 'invitation',
+        branchId: target.branchIds.length === 1 ? target.branchIds[0] : null,
+        subspaceId: target.subspaceGrants?.length === 1 ? target.subspaceGrants[0].subspaceId : null,
+      });
       return res.json({ revoked: id });
     }
     if (req.body.action !== undefined && req.body.action !== 'create')
@@ -256,6 +268,10 @@ export default async function handler(
         { ...workspace, members: workspace.members.map((person) => (person.userId === existing.userId ? after : person)) },
         member.userId
       ).members.find((person) => person.userId === existing.userId);
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'member.access_changed', summary: `gave ${existing.name} access to ${(subspaceGrants[0]?.subspaceId ? workspace.subspaces?.find((space) => space.id === subspaceGrants[0]?.subspaceId)?.name : branchIds[0] ? workspace.branches.find((item) => item.id === branchIds[0])?.name : null) || 'another space'}`, targetType: 'member', targetId: existing.userId,
+        branchId: branchIds.length === 1 ? branchIds[0] : null, subspaceId: subspaceGrants.length === 1 ? subspaceGrants[0].subspaceId : null,
+      });
       return res.json({ added: true, member: visible || null });
     }
     const now = new Date();
@@ -311,8 +327,30 @@ export default async function handler(
         409,
         'Your workspace access changed. Reload and try again.'
       );
+    const url = `${appOrigin()}/invite/${token}`;
+    await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+      action: 'invitation.created', summary: `invited ${email} as ${role.replace('_', ' ')}`, targetType: 'invitation',
+      branchId: branchIds.length === 1 ? branchIds[0] : null, subspaceId: subspaceGrants.length === 1 ? subspaceGrants[0].subspaceId : null,
+    });
+    // The invitee gets the link by email when email is configured; the inviter can still copy it.
+    let emailed = false;
+    if (emailConfigured()) {
+      const places = [
+        ...branchIds.map((id) => workspace.branches.find((branch) => branch.id === id)?.name).filter(Boolean),
+        ...subspaceGrants.map((grant) => workspace.subspaces?.find((space) => space.id === grant.subspaceId)?.name).filter(Boolean),
+      ] as string[];
+      const roleLabel = workspace.kind === 'group' && role === 'head_admin' ? 'Group administrator' : roleLabels[role as Role];
+      emailed = await sendAuthEmail({
+        to: email,
+        ...invitationEmail({ inviterName: member.name || user.name, workspaceName: workspace.name, roleLabel: roleLabel.toLowerCase(), places, url, expiresAt: invitation.expiresAt }),
+      }).then(
+        () => true,
+        () => false
+      );
+    }
     return res.status(201).json({
-      url: `${appOrigin()}/invite/${token}`,
+      url,
+      emailed,
       expiresAt: invitation.expiresAt,
       invitation: { ...invitationSummary(invitation, workspace.kind, member.role), canRevoke: true },
     });

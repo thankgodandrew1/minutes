@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import AiDraftPanel from './AiDraftPanel';
 import { FiCalendar, FiCheck, FiCornerDownRight, FiFileText, FiLock, FiPaperclip, FiPlus, FiRotateCcw, FiWifiOff, FiX } from 'react-icons/fi';
 import { canCreate, isHeadquarters } from '@/lib/minutes/permissions';
 import { kindOf } from '@/lib/minutes/recordKinds';
 import { agendaLines, appendToAgenda, hasWork, mattersArising, spaceHistory } from '@/lib/minutes/continuity';
 import { clearDraft, keptAgo, readDraft, writeDraft, type SavedDraft } from '@/lib/minutes/drafts';
 import { applyTemplate, RECORD_TEMPLATES } from '@/lib/minutes/templates';
+import { confirmationLine, proposalLine, type AgendaItem } from '@/lib/minutes/collaboration';
+import { useDemoAgenda } from './AgendaView';
 import type { ActionItem, Member, MinutesRecord, RecordContent, Workspace } from '@/lib/minutes/types';
 import { fileSize, formatDate } from './shared';
 
@@ -147,6 +150,52 @@ export default function RecordEditor({
   const [skipped, setSkipped] = useState<string[]>([]);
   const [carried, setCarried] = useState(false);
   const chosen = arising.items.filter((item) => !skipped.includes(`${item.recordId}:${item.actionId}`));
+  // Items members proposed for this space's next meeting, and the customary first line confirming the last minutes.
+  const shared = !!workspace && workspace.kind !== 'personal';
+  const [demoAgenda, setDemoAgenda] = useDemoAgenda(demo && showArising && shared);
+  const [remoteAgenda, setRemoteAgenda] = useState<AgendaItem[]>([]);
+  useEffect(() => {
+    if (demo || !showArising || !shared || !workspace) return;
+    let active = true;
+    fetch(`/api/minutes/agenda?workspaceId=${encodeURIComponent(workspace.id)}`)
+      .then((response) => (response.ok ? response.json() : { items: [] }))
+      .then((data) => active && setRemoteAgenda(data.items || []))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [demo, showArising, shared, workspace]);
+  const proposals = (demo ? demoAgenda.filter((item) => item.workspaceId === workspace?.id) : remoteAgenda).filter(
+    (item) => item.status === 'proposed' && (item.branchId || null) === place.branchId && (item.subspaceId || null) === place.subspaceId
+  );
+  const [skippedProposals, setSkippedProposals] = useState<string[]>([]);
+  const chosenProposals = proposals.filter((item) => !skippedProposals.includes(item.id));
+  const [confirmLast, setConfirmLast] = useState(true);
+  const confirmPrevious = shared && confirmLast && arising.previous ? arising.previous : null;
+  const lineCount = (confirmPrevious ? 1 : 0) + chosen.length + chosenProposals.length;
+  function carryOver() {
+    const lines = [
+      ...(confirmPrevious ? [confirmationLine(confirmPrevious)] : []),
+      ...agendaLines(chosen),
+      ...chosenProposals.map(proposalLine),
+    ];
+    setContent({ ...content, agenda: appendToAgenda(content.agenda, lines) });
+    setCarried(true);
+    if (!chosenProposals.length || !workspace) return;
+    // Proposals used here are marked as added; writers can reopen them from the Agenda page.
+    const ids = chosenProposals.map((item) => item.id);
+    if (demo)
+      setDemoAgenda((all) =>
+        all.map((item) => (ids.includes(item.id) ? { ...item, status: 'scheduled', decidedByName: member?.name || 'You', decidedAt: new Date().toISOString() } : item))
+      );
+    else
+      for (const id of ids)
+        fetch('/api/minutes/agenda', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workspaceId: workspace.id, id, action: 'schedule' }),
+        }).catch(() => {});
+  }
   const placeName = recordSubspace
     ? workspace?.subspaces?.find((space) => space.id === recordSubspace)?.name || 'this space'
     : recordBranch
@@ -373,6 +422,7 @@ export default function RecordEditor({
           </label>
         ))}
       </div>
+      {!editing && workspace?.aiDrafting && <AiDraftPanel workspace={workspace} content={content} setContent={setContent} demo={demo} />}
       {!editing && (
         <div className="mn-template-row" aria-label="Start from a template">
           <span>Start from</span>
@@ -384,14 +434,20 @@ export default function RecordEditor({
           <small>Templates only fill empty fields.</small>
         </div>
       )}
-      {showArising && arising.items.length > 0 && (
+      {showArising && (arising.items.length > 0 || proposals.length > 0 || (shared && !!arising.previous)) && (
         <section className="mn-arising" aria-label="Matters arising">
           <header>
             <FiCornerDownRight />
             <span>
-              <strong>Matters arising</strong>
+              <strong>Start the agenda</strong>
               <small>
-                {arising.items.length} open action {arising.items.length === 1 ? 'item' : 'items'} from earlier records in {placeName}
+                {[
+                  arising.items.length ? `${arising.items.length} open action ${arising.items.length === 1 ? 'item' : 'items'}` : '',
+                  proposals.length ? `${proposals.length} ${proposals.length === 1 ? 'proposal' : 'proposals'} from members` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' and ') || 'Nothing carried over'}{' '}
+                for {placeName}
                 {arising.previous ? ` · last meeting ${formatDate(arising.previous.date, true)}` : ''}
               </small>
             </span>
@@ -403,18 +459,41 @@ export default function RecordEditor({
               <button
                 type="button"
                 className="mn-button mn-secondary"
-                disabled={!chosen.length}
-                onClick={() => {
-                  setContent({ ...content, agenda: appendToAgenda(content.agenda, agendaLines(chosen)) });
-                  setCarried(true);
-                }}
+                disabled={!lineCount}
+                onClick={carryOver}
               >
-                Add {chosen.length} to the agenda
+                Add {lineCount} to the agenda
               </button>
             )}
           </header>
           {!carried && (
             <ul>
+              {shared && arising.previous && (
+                <li>
+                  <label>
+                    <input type="checkbox" checked={confirmLast} onChange={(e) => setConfirmLast(e.target.checked)} />
+                    <span>
+                      {confirmationLine(arising.previous)}
+                      <small>The customary first item: the meeting confirms the last minutes as a true record</small>
+                    </span>
+                  </label>
+                </li>
+              )}
+              {proposals.map((item) => (
+                <li key={item.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!skippedProposals.includes(item.id)}
+                      onChange={(e) => setSkippedProposals((all) => (e.target.checked ? all.filter((entry) => entry !== item.id) : [...all, item.id]))}
+                    />
+                    <span>
+                      {item.title}
+                      <small>Proposed by {item.proposerName}{item.note ? ` · ${item.note}` : ''}</small>
+                    </span>
+                  </label>
+                </li>
+              ))}
               {arising.items.map((item) => {
                 const key = `${item.recordId}:${item.actionId}`;
                 return (

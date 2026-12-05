@@ -22,6 +22,7 @@ import {
 } from '@/lib/minutes/types';
 import type { MinutesGoal } from '@/lib/minutes/goals';
 import { formatDate, initials } from './shared';
+import { AvatarFace, AvatarPicker } from './Avatar';
 import { accessLabels, type Identity } from './context';
 
 const kindLabels = {
@@ -41,7 +42,9 @@ export default function ProfileView({
   onOpenRecord,
   actions,
   children,
+  notify,
 }: {
+  notify: (message: string) => void;
   demo: boolean;
   identity: Identity;
   workspaces: Workspace[];
@@ -95,12 +98,13 @@ export default function ProfileView({
   return (
     <div className="mn-profile-layout">
       <section className="mn-profile-card">
-        <span className="mn-profile-avatar">{initials(identity.name)}</span>
+        <span className="mn-profile-avatar"><AvatarFace userId={identity.id} name={identity.name} /></span>
         <h2>{identity.name}</h2>
         <p>
           <FiMail /> {identity.email}
         </p>
         {demo && <span className="mn-demo-chip">DEMO PERSON</span>}
+        <AvatarPicker userId={identity.id} name={identity.name} demo={demo} notify={notify} />
         <div className="mn-profile-actions">{actions}</div>
       </section>
       <div className="mn-profile-main">

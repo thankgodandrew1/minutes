@@ -3,7 +3,7 @@ import type { PipelineStage } from 'mongoose';
 import WorkspaceModel from '@/models/MinutesWorkspace';
 import RecordModel from '@/models/MinutesRecord';
 import ProgressModel from '@/models/MinutesTaskProgress';
-import { projectBriefing, type ActionBrief, type DecisionBrief } from '@/lib/minutes/briefing';
+import { briefingSince, DEFAULT_BRIEFING_WINDOW, isBriefingWindow, projectBriefing, type ActionBrief, type DecisionBrief } from '@/lib/minutes/briefing';
 import { readableRecordsFilter } from '@/lib/minutes/permissions';
 import { authenticated, apiError, HttpError, methodNotAllowed } from '@/lib/minutes/server';
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
@@ -48,6 +48,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const actionPage = pageNumber(req.query.actionPage);
     const decisionCursor = readCursor(req.query.decisionCursor);
     const actionCursor = readCursor(req.query.actionCursor);
+    if (req.query.window !== undefined && !isBriefingWindow(req.query.window)) throw new HttpError(400, 'Choose a valid time range.');
+    const since = briefingSince(isBriefingWindow(req.query.window) ? req.query.window : DEFAULT_BRIEFING_WINDOW);
     const workspaces = await WorkspaceModel.find({ 'members.userId': user.id }).lean() as unknown as Workspace[];
     if (!workspaces.length) return res.json({ decisions: [], actions: [], pagination: {
       decisions: { page: decisionPage, hasMore: false }, actions: { page: actionPage, hasMore: false } } });
@@ -57,6 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     )) };
     const published = { approval: 'approved', publication: 'published' };
     const decisionFilter = { $and: [access, published, { decisions: { $type: 'string', $ne: '' } },
+      ...(since ? [{ date: { $gte: since } }] : []),
       ...(words ? [{ $text: { $search: words } }] : query ? [{ id: '__no_search_terms__' }] : [])] };
     const actionFilter = { $and: [access, published, { 'actions.assigneeIds': user.id }] };
     if (words) await RecordModel.collection.createIndex(

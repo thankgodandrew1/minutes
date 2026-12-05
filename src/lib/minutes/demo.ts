@@ -7,6 +7,7 @@ import type {
   Publication,
   RecordContent,
   RecordVersion,
+  ReviewBy,
   Visibility,
   Workspace,
 } from './types';
@@ -94,6 +95,9 @@ export function demoWorkspaces(): Workspace[] {
     {
       id: 'demo-org',
       name: 'Meridian Collective',
+      description: 'A volunteer network across four cities. Branches run their own meetings; headquarters keeps the shared record.',
+      printColor: 'purple',
+      aiDrafting: true,
       kind: 'organization',
       createdAt: instant(-60),
       branchRevision: 4,
@@ -134,6 +138,8 @@ export function demoWorkspaces(): Workspace[] {
     {
       id: 'demo-group',
       name: 'The Morgan Family',
+      description: 'Family meetings, the savings circle and the reunion, so the next generation knows what we decided and why.',
+      printColor: 'green',
       kind: 'group',
       createdAt: instant(-45),
       branches: [],
@@ -163,6 +169,7 @@ export function demoWorkspaces(): Workspace[] {
     {
       id: 'demo-personal',
       name: 'Personal space',
+      description: 'My reflections, reading notes and plans.',
       kind: 'personal',
       createdAt: instant(-30),
       branches: [],
@@ -184,6 +191,7 @@ interface Sample {
   publication: Publication;
   visibility: Visibility;
   reviewNote?: string;
+  reviewBy?: ReviewBy;
   content: Partial<RecordContent> & { title: string };
 }
 const action = (
@@ -262,6 +270,7 @@ const samples: Sample[] = [
     reviewer: 'Ada Okafor',
     day: -9,
     approval: 'approved',
+    reviewBy: 'headquarters',
     publication: 'published',
     visibility: 'branch',
     content: {
@@ -300,6 +309,7 @@ const samples: Sample[] = [
     authorName: 'Chiamaka Eze',
     day: -5,
     approval: 'pending',
+    reviewBy: 'headquarters',
     publication: 'draft',
     visibility: 'branch',
     content: {
@@ -331,6 +341,7 @@ const samples: Sample[] = [
     reviewer: 'Alex Morgan',
     day: -6,
     approval: 'approved',
+    reviewBy: 'space',
     publication: 'published',
     visibility: 'public',
     content: {
@@ -423,8 +434,10 @@ const samples: Sample[] = [
     branchId: 'abuja',
     authorId: 'p-chiamaka',
     authorName: 'Chiamaka Eze',
+    reviewer: 'Ifeoma Nwosu',
     day: -14,
     approval: 'changes_requested',
+    reviewBy: 'space',
     publication: 'draft',
     visibility: 'branch',
     reviewNote:
@@ -451,6 +464,7 @@ const samples: Sample[] = [
     authorName: 'Bisi Adeyemi',
     day: -2,
     approval: 'draft',
+    reviewBy: 'space',
     publication: 'draft',
     visibility: 'branch',
     content: {
@@ -485,6 +499,7 @@ const samples: Sample[] = [
     reviewer: 'Grace Morgan',
     day: -3,
     approval: 'approved',
+    reviewBy: 'space',
     publication: 'published',
     visibility: 'subspace',
     content: {
@@ -523,6 +538,7 @@ const samples: Sample[] = [
     reviewer: 'Alex Morgan',
     day: -7,
     approval: 'approved',
+    reviewBy: 'space',
     publication: 'published',
     visibility: 'subspace',
     content: {
@@ -557,6 +573,7 @@ const samples: Sample[] = [
     authorName: 'Kemi Morgan',
     day: -2,
     approval: 'draft',
+    reviewBy: 'space',
     publication: 'draft',
     visibility: 'subspace',
     content: {
@@ -730,7 +747,7 @@ function history(sample: Sample, content: RecordContent): RecordVersion[] {
   if (sample.approval === 'pending') return events;
   const reviewer = {
     by: sample.reviewer || 'Alex Morgan',
-    actorId: sample.reviewer === 'Ada Okafor' ? 'p-ada' : DEMO_USER.id,
+    actorId: sample.reviewer === 'Ada Okafor' ? 'p-ada' : sample.reviewer === 'Ifeoma Nwosu' ? 'p-ifeoma' : DEMO_USER.id,
   };
   events.push({
     at: instant(sample.day + 1, 10),
@@ -769,6 +786,7 @@ export function demoRecords(): MinutesRecord[] {
       publication: sample.publication,
       visibility: sample.visibility,
       reviewNote: sample.reviewNote || '',
+      ...(sample.reviewBy ? { reviewBy: sample.reviewBy } : {}),
       createdAt: events[0].at,
       updatedAt: events[events.length - 1].at,
       revision: events.length,

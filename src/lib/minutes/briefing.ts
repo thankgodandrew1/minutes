@@ -106,6 +106,33 @@ export function projectBriefing(
   return { decisions, actions };
 }
 
+/**
+ * How far back the decisions list reaches. Decisions do not expire (an old decision still stands until a
+ * correction replaces it), so this only narrows what is listed; "All time" is always one tap away.
+ * Open actions assigned to you are never hidden by age: they stay until they are done.
+ */
+export const BRIEFING_WINDOWS = [
+  { id: '3m', label: 'Last 3 months', months: 3 },
+  { id: '6m', label: 'Last 6 months', months: 6 },
+  { id: '12m', label: 'Last 12 months', months: 12 },
+  { id: 'all', label: 'All time', months: 0 },
+] as const;
+export type BriefingWindow = (typeof BRIEFING_WINDOWS)[number]['id'];
+export const DEFAULT_BRIEFING_WINDOW: BriefingWindow = '12m';
+export const isBriefingWindow = (value: unknown): value is BriefingWindow => BRIEFING_WINDOWS.some((entry) => entry.id === value);
+
+/** The first day (YYYY-MM-DD) inside the window, or '' for all time. */
+export function briefingSince(window: BriefingWindow, today = new Date().toISOString().slice(0, 10)) {
+  const months = BRIEFING_WINDOWS.find((entry) => entry.id === window)?.months || 0;
+  if (!months) return '';
+  const [year, month, day] = today.split('-').map(Number);
+  const start = new Date(Date.UTC(year, month - 1 - months, 1));
+  // Clamp to the month's length so 31 May minus 3 months is 28/29 February, not 3 March.
+  const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+  start.setUTCDate(Math.min(day, last));
+  return start.toISOString().slice(0, 10);
+}
+
 export function sortBriefing(data: BriefingData): BriefingData {
   return {
     decisions: [...data.decisions].sort((a, b) => b.recordDate.localeCompare(a.recordDate)),

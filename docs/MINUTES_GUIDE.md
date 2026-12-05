@@ -60,12 +60,14 @@ Everyone sees only their own branches or subspaces and the people in them. A Lag
 | Role | What they can do |
 | --- | --- |
 | **Owner** | Everything, including appointing headquarters administrators. Created with the workspace. |
-| **Headquarters admin** (group administrator in a group) | Oversee the whole workspace: review, approve, publish, archive, manage branches and members. Cannot edit a branch's content. |
-| **Branch admin** | Run their assigned branches: manage drafts, publish approved records to the branch, invite people to the branch. |
+| **Headquarters admin** (group administrator in a group) | Oversee the whole workspace: review headquarters records and anything a branch sends to headquarters, publish, archive, manage branches and members. Cannot edit a branch's content. |
+| **Branch admin** (subspace admin in a group) | Run their own branch: review, approve and publish its records, manage drafts, invite people to the branch. |
 | **Secretary** | Write and edit their own drafts in their branches, then submit them for review. |
 | **Member** | Read records published to them, tick off tasks assigned to them, vote, and like memories and quotes. |
 
 Inside a branch or subspace, a person's access can be **Can view**, **Can write** or **Admin**. Roles are fixed presets; there are no custom roles.
+
+Roles belong to a workspace, not to a person. The same account can be a secretary at one organization, a member of a family group and the owner of a personal space; the workspace menu switches between them, and each workspace sees only its own role. An invitation is tied to the email address it was sent to.
 
 ### Records
 
@@ -88,7 +90,7 @@ The usual path:
 
 1. A secretary **saves a draft**. It is restricted from the start.
 2. They **submit it for review**.
-3. A reviewer (headquarters, or group administrators) **approves** it or **requests changes**, which always requires written feedback.
+3. A reviewer **approves** it or **requests changes**, which always requires written feedback. A branch's own records are reviewed by its branch admin; headquarters reviews headquarters records and anything a branch chose to **send to headquarters** (see 4.6).
 4. Someone allowed to publish chooses the **audience** and **publishes** it.
 5. Later it can be **unpublished** or **archived**. Nothing is deleted.
 
@@ -106,12 +108,13 @@ The sidebar is grouped into sections that open and close. Collapsed sections sti
 | --- | --- | --- |
 | *(top)* | **Overview** | Your dashboard (see below). |
 | | **Your briefing** | Approved decisions and your open actions from *all* your workspaces, with search. |
-| | **Notifications** | Votes waiting for your ballot and future tests due for review, across workspaces. |
+| | **Notifications** | Votes waiting for your ballot, forecasts due for review, and updates on your records: submitted, approved, sent back, published, commented on. |
 | **Records** | **All records** | Every record you may read, with search and filters. |
 | | **My drafts** | Your unfinished records. |
 | | **Approvals** | The review queue (reviewers only). |
 | | **Archive** | Preserved records that are no longer published. |
 | **Decisions** | **Votes** | Motions decided between meetings. |
+| | **Agenda** | Items members propose for the next meeting. |
 | | **Action items** | Tasks agreed in records, with owners and due dates. |
 | | **Goals** | Long-term goals with milestones. |
 | **Foresight** | **Future Witness** | Forecasts locked before the outcome is known. |
@@ -121,10 +124,12 @@ The sidebar is grouped into sections that open and close. Collapsed sections sti
 | | **Favorites** | The memories and quotes you have liked. |
 | **Manage** | **Branches** / **Subspaces** | The structure of the workspace and who belongs where. |
 | | **Members** | People, roles and invitations. |
-| *(bottom)* | **Workspace settings** | Workspace details and the role presets. |
-| | **Your profile** (avatar) | Your workspaces, assignments, email alerts and calendar link. |
+| | **Insights** | How often each space meets and how much of what it agrees gets done (administrators). |
+| | **Activity log** | Who did what, and when (administrators). |
+| *(bottom)* | **Workspace settings** | Name, description, print colour, export, ownership, AI drafting and the role presets. |
+| | **Your profile** (avatar) | Your picture, workspaces, assignments, email alerts, display choices and calendar link. |
 
-The bell in the top bar lights up when something needs you. The pencil icon next to it opens **offline drafting**.
+The bell in the top bar lights up when something needs you. **Search** (or Ctrl+K / Cmd+K) finds records across every workspace you belong to. The pencil icon opens **offline drafting**.
 
 **The Overview**, from top to bottom:
 
@@ -155,7 +160,7 @@ Your place is kept in the address bar, so a refresh brings you back to the same 
 
 1. Go to **Manage → Branches** and add branches. A branch can sit inside another (choose its parent).
 2. Go to **Members → Invite**. Enter the person's email, choose a role (member, secretary, branch admin, or headquarters admin) and the branches they belong to.
-3. Minutes creates a **secure invitation link**. **Copy invitation link** and send it to the person yourself (by WhatsApp or email, for example). Minutes does not email invitations. The link works once, only for that email address, and expires after seven days. You can revoke or reissue it from **Members**.
+3. Minutes emails the person a **secure invitation link**, and you can also **Copy invitation link** to send it yourself (by WhatsApp, for example). The link works once, only for that email address, and expires after seven days. You can revoke or reissue it from **Members**.
 4. When they accept, they see only their branches. To change someone's access later, open **Members** or the branch page.
 
 Branch admins can invite people into the branches they run.
@@ -170,7 +175,8 @@ Branch admins can invite people into the branches they run.
 
 1. Click **New record** (or **Create meeting minutes** on the overview) and keep **Meeting minutes** selected.
 2. Optionally **Start from** a template (board, AGM, family meeting, project check-in). Templates fill empty fields only, never your writing.
-3. **Matters arising** appears when this space has unfinished action items from earlier approved records. Tick the ones to carry over and choose **Add to the agenda**.
+   - If the owner has turned on AI drafting, **Draft from rough notes** takes notes you paste and suggests the title, attendees, agenda, discussion, decisions and action items. It fills empty fields only, and you check everything before saving.
+3. **Start the agenda** appears when this space has unfinished action items from earlier approved records or items members proposed on the **Agenda** page. Tick the ones to carry over and add them.
 4. Fill in the details, decisions and **action items**. Give each action people to do it and a due date.
 5. Attach photos, videos, PDFs, text or Word files. Photos and videos can carry a caption and appear in **Memories**.
 6. **Save draft**. Your work is also kept on the device as you type: if the editor closes or the connection drops, Minutes offers **Restore** next time. An "offline" notice appears when you lose connection.
@@ -181,9 +187,12 @@ Choose **Record an event** (or switch the form to **Event or historical record**
 
 ### 4.6 Review, approve and publish
 
-- **Author:** open your draft and click **Submit for review**.
-- **Reviewer:** open the record from **Approvals**, read it, then **Approve** it or **Request changes** with a note. The author sees the note in **My drafts**.
-- **Publisher:** choose the audience with **Save audience**, then **Publish record**. Headquarters can publish to a branch, the whole workspace or the public. Branch admins publish only to their branch.
+- **Author:** open your draft and click **Submit for review**. In a branch, the branch admin reviews it. Tick **Send to headquarters for review** when headquarters asked for the record (for example, a meeting headquarters called); headquarters records always go to headquarters.
+- **Reviewer:** open the record from **Approvals**, read it, then **Approve** it or **Request changes** with a note. The author is told in **Notifications** and by email, and sees the note in **My drafts**.
+- **Review comments:** while a record is in review, writers and reviewers can leave comments on it and reply. Comments are working notes, not part of the record, and can be resolved.
+- **Publisher:** choose the audience with **Save audience**, then **Publish record**. Headquarters can publish to a branch, the whole workspace or the public. Branch admins publish their branch's records to the branch.
+- **Sign-off:** once approved, the chairperson and secretary can each sign the record. Signatures show on the printed copy and on its verification page.
+- **Headquarters list:** headquarters' record lists show headquarters records, records sent to headquarters and records published to the whole workspace. To see everything a branch keeps, choose that branch in the list's space filter.
 - A **public** record gets a page at `/public/<id>` that anyone with the link can read. It shows content only, never internal history, and disappears the moment the record is unpublished.
 
 Every change is kept in the record's **history**, which reviewers and writers can see. If two people edit at once, the second is told the record changed and gets the latest version. Nothing is silently overwritten.
@@ -213,17 +222,17 @@ A vote closes at its deadline, as soon as everyone has voted, or early by the pr
 
 ### 4.10 Notifications and email alerts
 
-- **Notifications** (and the bell) list votes waiting for your ballot, votes where someone asked you to be their proxy, and forecasts due for review.
-- **Email alerts:** when a vote opens, everyone who can vote is emailed, except the proposer. A proxy is emailed when someone appoints them. Turn this off in **Your profile → Email alerts**. The proposer or an administrator can **Preview the email** from the vote.
+- **Notifications** (and the bell) list votes waiting for your ballot, votes where someone asked you to be their proxy, forecasts due for review, and updates on records: a record submitted to you, your record approved, sent back with a note, published or commented on, and agenda proposals scheduled or declined.
+- **Email alerts:** when a vote opens, everyone who can vote is emailed, except the proposer. A proxy is emailed when someone appoints them. Record updates are emailed too. **Reminders** about actions due soon and a **weekly digest** go out on a schedule. Each can be turned off in **Your profile → Email alerts**. The proposer or an administrator can **Preview the email** from a vote.
 
 ### 4.11 Put Minutes in your calendar
 
-In **Your profile → Your calendar**, choose **Create my calendar link**. Add the link to Google Calendar (Other calendars → From URL), Apple Calendar (New Calendar Subscription) or Outlook (Subscribe from web). It shows your due actions, the next meeting of each of your spaces, votes waiting for you and your goal targets, and it updates on its own. The link is shown once. If it leaks, create a new one (the old one stops working) or turn it off.
+In **Your profile → Your calendar**, choose **Create my calendar link**. Add the link to Google Calendar (Other calendars → From URL), Apple Calendar (New Calendar Subscription) or Outlook (Subscribe from web). It shows your due actions, the next meeting of each of your spaces, votes waiting for you and your goal targets, and it updates on its own: each time your calendar app checks the link, Minutes builds the calendar afresh, including things scheduled after you subscribed. Calendar apps decide how often to check (Google Calendar can take up to a day; Apple and Outlook are usually quicker). A one-off **.ics download** is a snapshot and does not update. The link is shown once. If it leaks, create a new one (the old one stops working) or turn it off.
 
 ### 4.12 Print, export and verify
 
-- **Print / PDF** on a record produces a formal A4 document: letterhead, reference number, numbered sections, a resolutions list, an action-item table, the approval line and signature blocks. Drafts carry a DRAFT watermark.
-- **Export** downloads the record as Markdown.
+- **Print / PDF** on a record produces a formal A4 document: letterhead, reference number, numbered sections, a resolutions list, an action-item table, the approval line and signature blocks. Drafts carry a DRAFT watermark. Headquarters chooses the colour (purple, navy, green, maroon, teal or charcoal) in **Workspace settings**.
+- **Export** downloads the record as Markdown. **Export the workspace** (owner and headquarters, in **Workspace settings**) downloads one ZIP with every record as readable text, the attached files, and the same data as JSON.
 - **Verified copies:** an approved record prints with a **seal**: a QR code, a verification address and a fingerprint of the approved text.
   - Anyone holding a paper copy can scan the code. The `/verify/…` page confirms the record was approved in Minutes, by whom and when, and whether it is still current, archived, re-approved or corrected. It never shows the record's text.
   - The **`/seal-key`** page lets someone check a seal without a network connection, using the published public key.
@@ -239,6 +248,8 @@ In **Your profile → Your calendar**, choose **Create my calendar link**. Add t
 ### 4.14 Your briefing
 
 **Your briefing** brings together approved decisions and your open actions from all your workspaces. Each decision links to its record and shows how its actions are going. Search ranks titles and decision text.
+
+Decisions do not expire: an old decision stands until a correction replaces it. The list shows the **last 12 months** by default, and you can choose 3 months, 6 months or **All time** (remembered on this device). Your open actions are never hidden by age; they stay until they are done.
 
 ### 4.15 Foresight: Future Witness and Time Bridge
 
@@ -268,6 +279,27 @@ A personal space shows only what one person needs. There are no votes, approvals
 
 Only headquarters (or group administrators) can delete one, in two steps: choose where its records go, then type its exact name to confirm. Records, goals and votes are always kept.
 
+### 4.19 Search everything
+
+Press **Ctrl+K** (Cmd+K on a Mac), or the search button in the top bar, and type. Minutes searches titles, decisions, discussion, agenda, attendees, venues and action items in every workspace you belong to, showing only records you can read, including your own drafts. Every word must match; accents don't matter, so "oyo" finds "Ọ̀yọ́". Use the arrow keys and Enter to open a result.
+
+### 4.20 Your picture and display choices
+
+- **Profile picture:** in **Your profile**, upload a photo (it is cropped square and made small before upload) or choose an icon and colour. People in your workspaces see it beside your name. **Use my initials** goes back to the default.
+- **Display** (saved on this device): the **language for menus** (English, French, Yoruba, Igbo or Hausa; records stay as written), **Data saver** (photos and videos wait until you open them), and whether records show the **look-ahead tools** (Future Witness and Time Bridge, folded at the bottom of each record).
+
+### 4.21 Insights and the activity log
+
+- **Insights** (headquarters for everything; branch and subspace admins for their own spaces): for the last six months, how many meetings each space recorded, what share of the actions due were done on time, how many are overdue, how long approval takes, and which spaces have gone quiet. The month-by-month chart can be switched to a table.
+- **Activity log:** who submitted, approved, published, invited, changed roles, exported and more, newest first, filterable by kind. Administrators see the entries for the spaces they run.
+
+### 4.22 Workspace settings
+
+Headquarters can change the workspace's **name**, **description** (shown at the top of the overview) and **print colour**, and **export the workspace**. The owner can also:
+
+- **Hand over ownership** to another member, typing the workspace name to confirm. The previous owner stays on as a headquarters administrator.
+- Turn on **Draft from notes with AI**. It is off until the owner turns it on, and asks for confirmation first. When a writer presses the button, only the notes they pasted are sent to Claude, an AI model by Anthropic; nothing else in the workspace is sent. The server needs `ANTHROPIC_API_KEY` set.
+
 ---
 
 ## 5. Privacy, security and trust
@@ -281,6 +313,8 @@ Only headquarters (or group administrators) can delete one, in two steps: choose
 - **Seals** are signed by the server, so they cannot be forged or guessed, and an altered database entry stops verifying.
 - **Calendar links** are long secrets stored only as a hash. Each fetch re-applies your current permissions.
 - **Emails** go only to people who can act on them, and every vote email says how to turn them off.
+- **AI drafting** is off unless the owner turns it on. Only the notes a writer chooses to draft are sent, only when they press the button, and the activity log records that drafting happened without recording the notes.
+- **Profile pictures** are shrunk in the browser before upload and are shown only to people who share a workspace with you.
 - **The demo** keeps everything in your browser and uploads nothing.
 
 ---
@@ -296,6 +330,8 @@ Signed out, Minutes shows a full sample:
 It includes records in every state, actions, goals, votes, quotes, photos and a video, forecasts and Time Bridge items.
 
 Use **View as** in the purple bar to see the app as different people: owner, headquarters, a branch admin, a secretary or a member. This is the quickest way to understand who sees what. Everything you do stays in your browser. **Reset the demo** (in your profile or settings) restores the sample, and nothing is ever sent or emailed.
+
+The sample's dates move forward each day, so its quotes, meetings and votes stay current however long ago you first opened it. In the demo, **Draft from rough notes** is a simple offline reading of the notes; no AI is involved.
 
 ---
 
@@ -321,8 +357,12 @@ Open `http://localhost:3000/login?mode=signup`, create an account, and open the 
 | `MONGODB_URI`, `DATABASE_NAME` | The database connection |
 | `MONGODB_TRANSACTIONS` | `true` for Atlas (a replica set), `false` for a standalone MongoDB |
 | `MONGODB_DNS_SERVERS` | Optional DNS servers if your network refuses Atlas lookups |
-| `AUTH_EMAIL_MODE` | `local` (development inbox) or `smtp` (real email) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Real email delivery |
+| `AUTH_EMAIL_MODE` | `local` (development inbox), `smtp` (real email) or `api` (a provider's HTTPS API, for hosts that block SMTP) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Real email delivery over SMTP |
+| `EMAIL_API_PROVIDER`, `EMAIL_API_KEY` | For `api` mode: `resend`, `brevo`, `sendgrid` or `postmark`, and its key |
+| `TRUSTED_PROXY_HOPS` | `1` behind Render's proxy, so sign-in limits apply per visitor |
+| `CRON_SECRET` | Shared secret for the scheduled reminders and weekly digest |
+| `ANTHROPIC_API_KEY` | Optional: enables AI drafting from notes (owners still turn it on per workspace) |
 | `MINUTES_MAX_VIDEO_MB` | Largest video upload (default 150) |
 | `MINUTES_FILE_STORAGE_MB` | Total file storage cap (default 256) |
 
@@ -349,8 +389,8 @@ The plan is Render's **free** web service with a **free MongoDB Atlas** cluster.
 
 | Limit | Effect on Minutes | What to do |
 | --- | --- | --- |
-| **Free services cannot send email over SMTP** (ports 25, 465 and 587 are blocked since September 2025) | Sign-up verification, password reset and vote emails would fail, so **no one could complete registration** | Minutes needs an email option that uses a provider's HTTPS API (Brevo, Resend, SendGrid, etc.) instead of SMTP. **Not built yet; required before launch on the free tier.** Alternatively, a paid Render instance allows SMTP on 465/587. |
-| **Behind Render's proxy, every visitor appears to come from the proxy** | The sign-in limit (8 attempts per minute per address) would be shared by **all** users | Minutes needs to read the visitor address that Render forwards. **Small change; required before launch.** |
+| **Free services cannot send email over SMTP** (ports 25, 465 and 587 are blocked since September 2025) | Sign-up verification, password reset and alert emails would fail over SMTP | Set `AUTH_EMAIL_MODE=api` with `EMAIL_API_PROVIDER` and `EMAIL_API_KEY` (Resend, Brevo, SendGrid or Postmark). A paid Render instance also allows SMTP on 465/587. |
+| **Behind Render's proxy, every visitor appears to come from the proxy** | The sign-in limit (8 attempts per minute per address) would be shared by **all** users | Set `TRUSTED_PROXY_HOPS=1` so Minutes reads the visitor address Render forwards. |
 | **Sleeps after 15 minutes without visitors**; the next visit waits about a minute | The first visitor waits; calendar apps may time out on a sleeping service | Acceptable for a pilot. An uptime ping every ~10 minutes keeps it awake, and one service uses about 744 of the 750 free hours a month. |
 | **750 free hours per month per Render workspace** | Enough for one always-on service | Don't run a second free service in the same Render workspace if the first is kept awake. |
 | **Atlas free cluster storage is small** (about 512 MB for everything) | Video uploads fill it quickly | Lower `MINUTES_MAX_VIDEO_MB` (e.g. 50) and `MINUTES_FILE_STORAGE_MB` (e.g. 200). |
@@ -389,7 +429,7 @@ Photo and video uploads would fail on either. Moving there would mean rebuilding
 
 | Host | Fits Minutes as built? | Notes (check current terms before choosing) |
 | --- | --- | --- |
-| **Render (free)** | Yes, after the two changes above | Sleeps after 15 min idle; SMTP blocked; 750 h/month |
+| **Render (free)** | Yes, with the email API and proxy settings above | Sleeps after 15 min idle; SMTP blocked; 750 h/month |
 | **Render (Starter, paid)** | Yes | No sleeping; SMTP on 465/587 allowed |
 | **Railway** | Yes | Usage-based with a small monthly credit; always on while credit lasts |
 | **Koyeb (free)** | Probably | One small free service (very low CPU); slow builds and pages likely |
@@ -444,10 +484,10 @@ Older parts of the project (journals and legacy quotes from an earlier version) 
 
 ## 11. Known limits
 
-- **Invitations are links** you share yourself. Minutes does not email them.
-- **Email on Render's free tier** needs the HTTPS email option described in [section 8](#8-hosting-on-render).
+- **Menu translations** (French, Yoruba, Igbo, Hausa) cover menus and page titles only, and the Yoruba, Igbo and Hausa wording still needs review by native speakers.
+- **Search** reads up to the 400 most recent matching records per search; very large workspaces will want a dedicated search index.
 - **Large archives:** the Future Witness and Time Bridge pages load everything at once and will need paging as they grow. Record history lives inside each record and should move to its own collection for very heavily edited records.
 - **Files** live in MongoDB. For large videos or many files, move to object storage with resumable uploads.
-- **Not included yet:** custom roles, sharing a record with one specific person, ownership transfer, restoring archived records, real-time co-editing, AI transcription, push notifications, and an administrator audit log.
+- **Not included yet:** custom roles, sharing a record with one specific person, restoring archived records, real-time co-editing, audio transcription, push notifications, and billing for paid plans.
 
 For the reasoning behind individual features, see the design notes in [`docs/`](.).

@@ -17,7 +17,8 @@ import {
 import { canEditGoal, type MinutesGoal } from '@/lib/minutes/goals';
 import { canCreate, isHeadquarters } from '@/lib/minutes/permissions';
 import type { Member, Visibility } from '@/lib/minutes/types';
-import { Dialog, formatDate, initials, request, useConfirm } from './shared';
+import { Dialog, formatDate, request, useConfirm } from './shared';
+import { AvatarFace } from './Avatar';
 import type { ViewContext } from './context';
 
 type Milestone = MinutesGoal['milestones'][number];
@@ -268,7 +269,7 @@ export default function GoalsView({
                                 className="mn-avatar"
                                 title={personName(id)}
                               >
-                                {initials(personName(id))}
+                                <AvatarFace userId={id} name={personName(id)} />
                               </span>
                             ))}
                           </span>}
@@ -659,7 +660,7 @@ function GoalDialog({
                         }
                       >
                         <span className="mn-avatar">
-                          {initials(person.name)}
+                          <AvatarFace userId={person.userId} name={person.name} />
                         </span>
                         {person.name.split(' ')[0]}
                         {selected && <FiCheck />}

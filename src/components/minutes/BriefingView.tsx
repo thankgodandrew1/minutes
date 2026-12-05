@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { FiArrowRight, FiCheckCircle, FiCompass, FiSearch } from 'react-icons/fi';
+import { FiArrowRight, FiCheckCircle, FiClock, FiCompass, FiSearch } from 'react-icons/fi';
 import { visibilityLabels } from '@/lib/minutes/states';
-import type { BriefingData, BriefingSource } from '@/lib/minutes/briefing';
+import { BRIEFING_WINDOWS, type BriefingData, type BriefingSource, type BriefingWindow } from '@/lib/minutes/briefing';
 import { formatDate } from './shared';
 
 type Tab = 'decisions' | 'actions';
@@ -22,6 +22,8 @@ export default function BriefingView({
   data,
   query,
   onQueryChange,
+  range,
+  onRangeChange,
   loading,
   hasMore,
   hasMoreActions,
@@ -32,6 +34,8 @@ export default function BriefingView({
   data: BriefingData;
   query: string;
   onQueryChange: (value: string) => void;
+  range: BriefingWindow;
+  onRangeChange: (value: BriefingWindow) => void;
   loading: boolean;
   hasMore: boolean;
   hasMoreActions: boolean;
@@ -41,6 +45,7 @@ export default function BriefingView({
 }) {
   const [tab, setTab] = useState<Tab>('decisions');
   const today = new Date().toISOString().slice(0, 10);
+  const rangeLabel = BRIEFING_WINDOWS.find((entry) => entry.id === range)?.label.toLowerCase() || '';
   return (
     <section className="mn-briefing">
       <div className="mn-briefing-intro">
@@ -57,12 +62,21 @@ export default function BriefingView({
         </button>
       </div>
       {tab === 'decisions' && (
-        <label className="mn-briefing-search">
-          <FiSearch aria-hidden="true" />
-          <span className="mn-sr-only">Search approved decisions</span>
-          <input value={query} onChange={(event) => onQueryChange(event.target.value.slice(0, 80))}
-            placeholder="Search approved decisions across your spaces" maxLength={80} />
-        </label>
+        <div className="mn-briefing-filters">
+          <label className="mn-briefing-search">
+            <FiSearch aria-hidden="true" />
+            <span className="mn-sr-only">Search approved decisions</span>
+            <input value={query} onChange={(event) => onQueryChange(event.target.value.slice(0, 80))}
+              placeholder="Search approved decisions across your spaces" maxLength={80} />
+          </label>
+          <label className="mn-briefing-range">
+            <FiClock aria-hidden="true" />
+            <span className="mn-sr-only">Show decisions from</span>
+            <select value={range} onChange={(event) => onRangeChange(event.target.value as BriefingWindow)}>
+              {BRIEFING_WINDOWS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+            </select>
+          </label>
+        </div>
       )}
       {loading && <p className="mn-briefing-feedback" role="status">Finding your records…</p>}
       {!loading && tab === 'decisions' && (
@@ -83,7 +97,10 @@ export default function BriefingView({
             </div>}
             <Source item={item} onOpen={onOpenRecord} />
           </article>)}
-        </div> : <div className="mn-empty"><FiSearch /><h3>No decisions found</h3><p>{query ? 'Try a different search.' : 'Approved, published records with decisions will appear here.'}</p></div>
+        </div> : <div className="mn-empty"><FiSearch /><h3>No decisions found</h3>
+          <p>{range !== 'all' ? `Nothing ${query ? 'matches' : 'was decided'} in the ${rangeLabel}.` : query ? 'Try a different search.' : 'Approved, published records with decisions will appear here.'}</p>
+          {range !== 'all' && <button type="button" className="mn-button mn-secondary" onClick={() => onRangeChange('all')}>Look across all time</button>}
+        </div>
       )}
       {!loading && tab === 'decisions' && hasMore &&
         <button type="button" className="mn-button mn-secondary mn-briefing-more" disabled={!!loadingMore}

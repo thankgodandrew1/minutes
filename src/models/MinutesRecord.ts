@@ -63,6 +63,8 @@ const schema = new Schema(
     },
     createdAt: String,
     reviewNote: { type: String, default: '', maxlength: 2000 },
+    // No default: records saved before routing existed must keep reading as headquarters-reviewed.
+    reviewBy: { type: String, enum: ['space', 'headquarters'] },
     updatedAt: String,
     revision: { type: Number, default: 1 },
     history: [

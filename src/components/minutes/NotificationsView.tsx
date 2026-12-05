@@ -1,6 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FiActivity, FiArrowRight, FiBell, FiCheckCircle, FiCheckSquare, FiClock, FiRefreshCw, FiUsers } from 'react-icons/fi';
+import {
+  FiActivity,
+  FiArrowRight,
+  FiBell,
+  FiCheck,
+  FiCheckCircle,
+  FiCheckSquare,
+  FiClipboard,
+  FiClock,
+  FiEdit3,
+  FiGlobe,
+  FiInbox,
+  FiMessageSquare,
+  FiRefreshCw,
+  FiUsers,
+} from 'react-icons/fi';
+import { noticeAction, noticeSentence, type MinutesNotice, type NoticeKind } from '@/lib/minutes/notices';
 import { request } from './shared';
+
+const noticeIcons: Record<NoticeKind, typeof FiBell> = {
+  submitted: FiInbox,
+  changes_requested: FiEdit3,
+  approved: FiCheckCircle,
+  published: FiGlobe,
+  comment: FiMessageSquare,
+  reply: FiMessageSquare,
+  agenda_added: FiClipboard,
+  agenda_declined: FiClipboard,
+};
+const ago = (value: string, now: number) => {
+  const minutes = Math.round((now - new Date(value).getTime()) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'Yesterday' : `${days} days ago`;
+};
 
 export interface VoteNotification {
   id: string;
@@ -43,15 +79,26 @@ function overdueBy(reviewAt: string, now: number) {
 export default function NotificationsView({
   demo,
   demoItems,
+  demoUpdates = [],
+  onDemoRead,
   onOpen,
   onOpenFuture,
+  onOpenAgenda,
+  onUnreadChange,
 }: {
   demo: boolean;
   demoItems: VoteNotification[];
+  /** Updates the demo reads from its sample history; already marked with what the visitor has read. */
+  demoUpdates?: MinutesNotice[];
+  onDemoRead?: (ids: string[]) => void;
   onOpen: (workspaceId: string) => void;
+  /** Opens a record; also used for future tests, which open their source record. */
   onOpenFuture: (workspaceId: string, recordId: string) => void;
+  onOpenAgenda: (workspaceId: string) => void;
+  onUnreadChange?: () => void;
 }) {
   const [items, setItems] = useState<VoteNotification[]>([]);
+  const [loadedUpdates, setLoadedUpdates] = useState<MinutesNotice[]>([]);
   const [futureTests, setFutureTests] = useState<FutureNotification[]>([]);
   const [loading, setLoading] = useState(!demo);
   const [error, setError] = useState('');
@@ -69,6 +116,7 @@ export default function NotificationsView({
         if (!active) return;
         setItems(data.notifications || []);
         setFutureTests(data.futureTests || []);
+        setLoadedUpdates(data.updates || []);
         setCheckedAt(Date.now());
       })
       .catch((failure) => active && setError(failure.message))
@@ -80,7 +128,27 @@ export default function NotificationsView({
   useEffect(() => load(), [load]);
   const votes = [...(demo ? demoItems : items)].sort((a, b) => a.closesAt.localeCompare(b.closesAt));
   const proxies = votes.reduce((sum, item) => sum + item.represented, 0);
-  const total = votes.length + futureTests.length;
+  const updates = demo ? demoUpdates : loadedUpdates;
+  const unread = updates.filter((notice) => !notice.readAt);
+  const total = votes.length + futureTests.length + updates.length;
+  /** Reading is not consequential, so it never asks; the bell count updates with it. */
+  function markRead(ids: string[] | 'all') {
+    const chosen = ids === 'all' ? unread.map((notice) => notice.id) : ids.filter((id) => unread.some((notice) => notice.id === id));
+    if (!chosen.length) return;
+    const at = new Date().toISOString();
+    if (demo) onDemoRead?.(chosen);
+    else {
+      setLoadedUpdates((all) => all.map((notice) => (chosen.includes(notice.id) ? { ...notice, readAt: at } : notice)));
+      request('notifications', 'PATCH', ids === 'all' ? { all: true } : { ids: chosen })
+        .then(() => onUnreadChange?.())
+        .catch(() => undefined);
+    }
+  }
+  function openUpdate(notice: MinutesNotice) {
+    markRead([notice.id]);
+    if (notice.kind.startsWith('agenda_') || !notice.recordId) onOpenAgenda(notice.workspaceId);
+    else onOpenFuture(notice.workspaceId, notice.recordId);
+  }
   const updated = new Date(checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -90,10 +158,10 @@ export default function NotificationsView({
           <span className="mn-eyebrow">
             <FiBell /> Notification centre
           </span>
-          <h2>{total ? 'What needs you now.' : 'You’re all caught up.'}</h2>
+          <h2>{votes.length + futureTests.length + unread.length ? 'What needs you now.' : 'You’re all caught up.'}</h2>
           <p>
-            Votes waiting for your ballot and future tests due for review, from every workspace you belong to. The bell at the top lights up
-            when something new arrives.
+            Votes waiting for your ballot, news about records you write or review, and future tests due for review, from every workspace you
+            belong to. The bell at the top lights up when something new arrives.
           </p>
         </div>
         <dl>
@@ -104,6 +172,10 @@ export default function NotificationsView({
           <div>
             <dt>Proxy votes</dt>
             <dd>{proxies}</dd>
+          </div>
+          <div>
+            <dt>New updates</dt>
+            <dd>{unread.length}</dd>
           </div>
           <div>
             <dt>Reviews due</dt>
@@ -131,7 +203,7 @@ export default function NotificationsView({
         <div className="mn-panel mn-empty mn-notify-empty">
           <FiCheckCircle />
           <h3>Nothing needs you right now</h3>
-          <p>When a vote needs your ballot, or a future test reaches its review date, it appears here.</p>
+          <p>When a vote needs your ballot, someone reviews or comments on your record, or a future test reaches its review date, it appears here.</p>
         </div>
       ) : (
         <>
@@ -167,6 +239,47 @@ export default function NotificationsView({
                       </div>
                       <button className="mn-button mn-primary" onClick={() => onOpen(item.workspaceId)}>
                         Vote <FiArrowRight />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          {!!updates.length && (
+            <section className="mn-notify-section" aria-labelledby="notify-updates">
+              <h3 id="notify-updates">
+                <FiInbox /> Updates on your records {unread.length > 0 && <span className="mn-count">{unread.length} new</span>}
+                {unread.length > 0 && (
+                  <button className="mn-text-button mn-notify-read-all" onClick={() => markRead('all')}>
+                    <FiCheck /> Mark all as read
+                  </button>
+                )}
+              </h3>
+              <ul>
+                {updates.map((notice) => {
+                  const Icon = noticeIcons[notice.kind];
+                  const fresh = !notice.readAt;
+                  return (
+                    <li key={notice.id} className={`mn-panel mn-notify-card mn-notify-update ${fresh ? 'mn-notify-unread' : ''}`}>
+                      <span className={`mn-notify-icon mn-notify-icon-${notice.kind}`}>
+                        <Icon />
+                      </span>
+                      <div>
+                        <strong>
+                          {notice.actorName} {noticeSentence(notice.kind, notice.title)}
+                        </strong>
+                        <span className="mn-notify-meta">
+                          <span className="mn-notify-chip">{notice.workspaceName}</span>
+                          <span className="mn-notify-when">
+                            <FiClock /> {ago(notice.createdAt, checkedAt)}
+                          </span>
+                          {fresh && <span className="mn-notify-new">New</span>}
+                        </span>
+                        {notice.text && <q className="mn-notify-quote">{notice.text}</q>}
+                      </div>
+                      <button className={`mn-button ${notice.kind === 'submitted' || notice.kind === 'changes_requested' ? 'mn-primary' : 'mn-secondary'}`} onClick={() => openUpdate(notice)}>
+                        {noticeAction[notice.kind]} <FiArrowRight />
                       </button>
                     </li>
                   );

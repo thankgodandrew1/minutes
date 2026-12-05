@@ -39,11 +39,11 @@ try {
   }
 
   // Preferences belong to each person and default to on.
-  assert.deepEqual((await request('/api/minutes/preferences', { actor: quiet })).data.preferences, { voteEmails: true });
+  assert.equal((await request('/api/minutes/preferences', { actor: quiet })).data.preferences.voteEmails, true);
   assert.equal((await request('/api/minutes/preferences', { actor: quiet, method: 'PATCH', body: { voteEmails: 'no' } })).status, 400);
   assert.equal((await request('/api/minutes/preferences', { actor: quiet, method: 'PATCH', body: { voteEmails: false } })).status, 200);
-  assert.deepEqual((await request('/api/minutes/preferences', { actor: quiet })).data.preferences, { voteEmails: false });
-  assert.deepEqual((await request('/api/minutes/preferences', { actor: lagos })).data.preferences, { voteEmails: true }, 'one person’s choice does not change another’s');
+  assert.equal((await request('/api/minutes/preferences', { actor: quiet })).data.preferences.voteEmails, false);
+  assert.equal((await request('/api/minutes/preferences', { actor: lagos })).data.preferences.voteEmails, true, 'one person’s choice does not change another’s');
   assert.equal((await request('/api/minutes/preferences', { actor: { jar: new Map() } })).status, 401);
   pass('each person controls their own vote emails, on by default; signed-out requests are refused');
 

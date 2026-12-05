@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FiFile, FiFileText, FiFilm, FiImage } from 'react-icons/fi';
 import { demoFileUrl } from '@/lib/minutes/demoFiles';
+import { LOCAL_PREFS, useLocalPref } from './localPrefs';
 
 export interface AttachmentItem {
   id: string;
@@ -56,10 +57,13 @@ export function Media({
   className?: string;
 }) {
   const url = useMediaUrl(item, demo);
-  if (!url)
+  const [dataSaver] = useLocalPref(LOCAL_PREFS.dataSaver, false);
+  // With data saver on, thumbnails stay as icons; opening the photo or video (controls) loads it.
+  if (!url || (dataSaver && !controls))
     return (
-      <span className={`mn-media-placeholder ${className || ''}`}>
+      <span className={`mn-media-placeholder ${dataSaver && url ? 'mn-media-saved' : ''} ${className || ''}`} title={dataSaver && url ? 'Data saver: open to load' : undefined}>
         <FileIcon mime={item.mime} />
+        {dataSaver && url && <small>Open to load</small>}
       </span>
     );
   return item.mime.startsWith('video/') ? (
@@ -67,7 +71,7 @@ export function Media({
       className={className}
       src={controls ? url : `${url}#t=0.1`}
       controls={controls}
-      preload="metadata"
+      preload={dataSaver ? 'none' : 'metadata'}
       playsInline
       muted={!controls}
     />

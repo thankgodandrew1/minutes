@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import WorkspaceModel from '@/models/MinutesWorkspace';
 import { authenticated, apiError, HttpError, methodNotAllowed, scopedWorkspace } from '@/lib/minutes/server';
@@ -46,6 +47,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       { ...workspace, members: workspace.members.map((person) => (person.userId === userId ? updated : person)) },
       actor.userId
     ).members.find((person) => person.userId === userId);
+    await recordAudit(workspace, { id: user.id, name: actor.name || user.name }, {
+      action: 'member.access_changed', summary: `changed ${target.name}’s access to spaces`, targetType: 'member', targetId: target.userId,
+    });
     return res.json({ member: visible || null, userId });
   } catch (error) { return apiError(res, error); }
 }

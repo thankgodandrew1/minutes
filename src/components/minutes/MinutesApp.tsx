@@ -25,10 +25,32 @@ import FutureWitnessView from './FutureWitnessView';
 import TimeBridgeView from './TimeBridgeView';
 import CalendarPanel from './CalendarPanel';
 import EmailAlertsPanel from './EmailAlertsPanel';
+import DisplayPanel from './DisplayPanel';
 import OverviewInsights from './OverviewInsights';
+import AgendaView from './AgendaView';
+import ActivityView from './ActivityView';
+import InsightsView from './InsightsView';
+import ReviewComments, { seedComments } from './ReviewComments';
+import { useDemoAgenda } from './AgendaView';
+import { demoNotices } from './demoNotices';
+import type { ReviewComment } from '@/lib/minutes/collaboration';
+import SignOff from './SignOff';
+import { clearDemoExtras, useDemoList } from './demoStore';
+import { LOCAL_PREFS, useLocalPref } from './localPrefs';
+import { DEMO_ANCHOR_KEY, lagosDay, refreshDemoDates } from '@/lib/minutes/demoTime';
+import { DESCRIPTION_LIMIT } from '@/lib/minutes/printColors';
+import WorkspaceSettings from './WorkspaceSettings';
+import { AvatarFace } from './Avatar';
+import SearchDialog from './SearchDialog';
+import { isLanguage, LANGUAGES, translate, type Language } from '@/lib/minutes/i18n';
+import { loadDemoAvatars, mergeAvatars } from './avatarStore';
+import { canViewActivity } from '@/lib/minutes/activity';
+import { canViewInsights } from '@/lib/minutes/insights';
 import { buildCalendar, collectCalendarEvents } from '@/lib/minutes/calendar';
+import { buildDigest, collectReminders } from '@/lib/minutes/reminders';
+import { digestEmail, digestIsEmpty, remindersEmail } from '@/lib/minutes/emailTemplates';
 import { canReadResolution, resolutionView, resultSentence, settle, type MinutesResolution, type ResolutionView } from '@/lib/minutes/resolutions';
-import { projectBriefing, sortBriefing, type BriefingData } from '@/lib/minutes/briefing';
+import { briefingSince, DEFAULT_BRIEFING_WINDOW, isBriefingWindow, projectBriefing, sortBriefing, type BriefingData, type BriefingWindow } from '@/lib/minutes/briefing';
 import { canProposeCorrection, correctionLink, type CorrectionLink } from '@/lib/minutes/corrections';
 import { summarizeLikes, type FavoriteEntry, type FavoriteKind, type LikeSummary } from '@/lib/minutes/favorites';
 import ProfileView from './ProfileView';
@@ -54,7 +76,10 @@ import {
 import {
   FiActivity,
   FiArchive,
+  FiBarChart2,
   FiBell,
+  FiClipboard,
+  FiEye,
   FiBookOpen,
   FiCheck,
   FiCheckCircle,
@@ -133,6 +158,9 @@ import {
   branchAccess,
   isHeadquarters,
   membership,
+  onHeadquartersList,
+  reviewedAtHeadquarters,
+  spaceAdmin,
   subspaceAccess,
 } from '@/lib/minutes/permissions';
 import {
@@ -166,6 +194,9 @@ type View =
   | 'favorites'
   | 'briefing'
   | 'votes'
+  | 'agenda'
+  | 'activity'
+  | 'insights'
   | 'notifications'
   | 'future'
   | 'time_bridge'
@@ -187,6 +218,9 @@ const viewNames: Record<View, string> = {
   favorites: 'Favorites',
   briefing: 'Your briefing',
   votes: 'Votes',
+  agenda: 'Agenda',
+  activity: 'Activity log',
+  insights: 'Insights',
   notifications: 'Notifications',
   future: 'Future Witness',
   time_bridge: 'Time Bridge',
@@ -197,10 +231,10 @@ const viewNames: Record<View, string> = {
 const NAV_GROUPS: { id: string; label: string; defaultOpen: boolean; items: [View, typeof FiGrid][] }[] = [
   { id: 'home', label: '', defaultOpen: true, items: [['overview', FiGrid], ['briefing', FiCompass], ['notifications', FiBell]] },
   { id: 'records', label: 'Records', defaultOpen: true, items: [['records', FiFileText], ['drafts', FiEdit3], ['approvals', FiCheckCircle], ['archive', FiArchive]] },
-  { id: 'decisions', label: 'Decisions', defaultOpen: false, items: [['votes', FiCheckSquare], ['actions', FiList], ['goals', FiTarget]] },
+  { id: 'decisions', label: 'Decisions', defaultOpen: false, items: [['votes', FiCheckSquare], ['agenda', FiClipboard], ['actions', FiList], ['goals', FiTarget]] },
   { id: 'foresight', label: 'Foresight', defaultOpen: false, items: [['future', FiActivity], ['time_bridge', FiClock]] },
   { id: 'keepsakes', label: 'Keepsakes', defaultOpen: false, items: [['memories', FiHeart], ['quotes', FiMessageCircle], ['favorites', FiStar]] },
-  { id: 'manage', label: 'Manage', defaultOpen: false, items: [['branches', FiLayers], ['subspaces', FiLayers], ['members', FiUsers]] },
+  { id: 'manage', label: 'Manage', defaultOpen: false, items: [['branches', FiLayers], ['subspaces', FiLayers], ['members', FiUsers], ['insights', FiBarChart2], ['activity', FiEye]] },
 ];
 const NAV_GROUPS_KEY = 'minutes-nav-groups';
 /** The workspace last used on this device, per person, so a fresh visit returns there. */
@@ -266,6 +300,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   // Becomes true once the address has been applied, so the address is only rewritten from settled state.
   const [placeReady, setPlaceReady] = useState(false);
   const demo = !user;
+  // Before anything reads the saved demo, move its dates up to today so nothing in it expires.
+  useState(() => {
+    if (demo && typeof window !== 'undefined')
+      try {
+        refreshDemoDates(window.localStorage, lagosDay(), DEMO_STORAGE_KEY);
+      } catch {
+        /* Storage unavailable: the fresh sample is already relative to today. */
+      }
+    return null;
+  });
   // The whole demo starts from one sample; saved demo changes replace it after the first render.
   const [initialDemo] = useState<DemoState | null>(() => (demo ? demoState() : null));
   const [workspaces, setWorkspaces] = useState<Workspace[]>(initialDemo?.workspaces || []);
@@ -281,6 +325,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [voteNoticeCount, setVoteNoticeCount] = useState(0);
+  // Bumped when updates are read, so the bell count refreshes straight away.
+  const [noticeTick, setNoticeTick] = useState(0);
   const [mobile, setMobile] = useState(false);
   // Which sidebar sections are open, remembered in this browser.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -327,6 +373,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [favoritesLoading, setFavoritesLoading] = useState(false);
   const [briefingData, setBriefingData] = useState<BriefingData>({ decisions: [], actions: [] });
   const [briefingQuery, setBriefingQuery] = useState('');
+  const [savedBriefingWindow, setBriefingWindow] = useLocalPref<BriefingWindow>(LOCAL_PREFS.briefingWindow, DEFAULT_BRIEFING_WINDOW);
+  const briefingWindow = isBriefingWindow(savedBriefingWindow) ? savedBriefingWindow : DEFAULT_BRIEFING_WINDOW;
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingMoreLoading, setBriefingMoreLoading] = useState<'decisions' | 'actions' | null>(null);
   const [briefingPages, setBriefingPages] = useState<{
@@ -342,7 +390,13 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [publishVisibility, setPublishVisibility] =
     useState<Visibility>('workspace');
   const [reviewFeedback, setReviewFeedback] = useState('');
+  // Whether a branch or subspace record goes to headquarters for review instead of its own administrators.
+  const [sendToHeadquarters, setSendToHeadquarters] = useState(false);
+  // Look-ahead tools on a record: shown unless turned off in the profile, and folded until opened.
+  const [showForesight] = useLocalPref(LOCAL_PREFS.foresightTools, true);
+  const [foresightOpen, setForesightOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newDescription, setNewDescription] = useState('');
   const [kind, setKind] = useState<WorkspaceKind>('organization');
   const [location, setLocation] = useState('');
   const [parentBranch, setParentBranch] = useState('');
@@ -356,6 +410,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const [inviteBranch, setInviteBranch] = useState('');
   const [inviteAccess, setInviteAccess] = useState<'viewer' | 'editor' | 'admin'>('viewer');
   const [inviteUrl, setInviteUrl] = useState('');
+  const [inviteEmailed, setInviteEmailed] = useState(false);
   const [invitations, setInvitations] = useState<InvitationSummary[]>([]);
   const fullWorkspace = workspaces.find((w) => w.id === workspaceId);
   // In the demo, "View as" lets visitors act as anyone in the sample workspace.
@@ -372,27 +427,64 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       return;
     }
     let active = true;
-    const refresh = () => request('notifications').then((data) => { if (active) setVoteNoticeCount((data.notifications?.length || 0) + (data.futureTests?.length || 0)); }).catch(() => undefined);
+    const refresh = () => request('notifications').then((data) => { if (active) setVoteNoticeCount((data.notifications?.length || 0) + (data.futureTests?.length || 0) + (data.unread || 0)); }).catch(() => undefined);
     refresh();
     const timer = window.setInterval(refresh, 60000);
     document.addEventListener('visibilitychange', refresh);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [demo, demoVotes, identity.id, view]);
+  }, [demo, demoVotes, identity.id, view, noticeTick]);
   // A Lagos member sees Lagos only: no headquarters staff, no other branches, no hidden subspaces.
   const workspace = useMemo(
     () => (demo && fullWorkspace ? workspaceForMember(fullWorkspace, identity.id) : fullWorkspace),
     [demo, fullWorkspace, identity.id]
   );
+  const demoSince = briefingSince(briefingWindow);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [savedLanguage] = useLocalPref<Language>(LOCAL_PREFS.language, 'en');
+  const language: Language = isLanguage(savedLanguage) ? savedLanguage : 'en';
+  const t = (key: string, fallback: string) => translate(language, key, fallback);
+  const viewLabel = (item: View) => t(`view.${item}`, viewNames[item]);
+  useEffect(() => {
+    document.documentElement.lang = LANGUAGES[language].html;
+  }, [language]);
+  // Ctrl+K or Cmd+K searches from anywhere, as in most apps.
+  useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', open);
+    return () => window.removeEventListener('keydown', open);
+  }, []);
+  // Profile pictures: the demo keeps its own; signed in, fetch the people this workspace shows.
+  useEffect(() => {
+    if (demo) {
+      loadDemoAvatars();
+      const reload = (event: Event) => {
+        if (event instanceof CustomEvent && event.detail === '*') loadDemoAvatars();
+      };
+      window.addEventListener('minutes-demo-extra', reload);
+      return () => window.removeEventListener('minutes-demo-extra', reload);
+    }
+    if (!user) return;
+    let active = true;
+    request(workspaceId ? `avatars?workspaceId=${encodeURIComponent(workspaceId)}` : 'avatars')
+      .then((data) => { if (active) mergeAvatars(data.avatars || {}); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [demo, user, workspaceId]);
   const demoBriefing = useMemo<BriefingData>(() => {
     if (!demo) return { decisions: [], actions: [] };
     const pages = workspaces
       .filter((space) => !!membership(space, identity.id))
-      .map((space) => projectBriefing(space, identity.id, records, records, demoTaskProgress, briefingQuery));
+      .map((space) => projectBriefing(space, identity.id, records.filter((record) => !demoSince || record.date >= demoSince), records, demoTaskProgress, briefingQuery));
     return sortBriefing({
       decisions: pages.flatMap((page) => page.decisions),
       actions: pages.flatMap((page) => page.actions),
     });
-  }, [demo, workspaces, identity.id, records, demoTaskProgress, briefingQuery]);
+  }, [demo, workspaces, identity.id, records, demoTaskProgress, briefingQuery, demoSince]);
   useEffect(() => {
     if (demo || !workspaceId) return;
     setQuotes([]);
@@ -481,8 +573,23 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     .filter((quote) => quote.workspaceId === workspaceId)
     .map((quote) => (demo ? { ...quote, likes: demoLikes('quote', quote.id, quote.workspaceId) } : quote));
   const showingQuote = scopedQuotes.find((quote) => isShowing(quote));
-  const active = scoped.filter((r) => r.publication !== 'archived');
+  const memberHQ = !!member && isHeadquarters(member);
+  const spacesExist = workspace?.kind === 'organization' ? workspace.branches.length > 0 : workspace?.kind === 'group' ? (workspace.subspaces || []).length > 0 : false;
+  // Headquarters starts on its own records; a branch's internal records appear when headquarters opens that branch.
+  const lensDefault = memberHQ && spacesExist ? 'main' : 'all';
+  const spaceHasAdmin = (record: MinutesRecord) =>
+    !!fullWorkspace?.members.some((person) => !isHeadquarters(person) && spaceAdmin(record, person));
+  const inLens = (r: MinutesRecord) =>
+    branchFilter === 'all'
+      ? true
+      : branchFilter === 'main'
+        ? onHeadquartersList(r) || (r.approval === 'pending' && !spaceHasAdmin(r))
+        : r.branchId === branchFilter || r.subspaceId === branchFilter;
+  const lensed = scoped.filter(inLens);
+  const active = lensed.filter((r) => r.publication !== 'archived');
   const pending = active.filter((r) => r.approval === 'pending');
+  // What this person can decide on, in the place they are looking at.
+  const toReview = member ? pending.filter((r) => canAct(r, member, 'approve')) : [];
   const selected = records.find((r) => r.id === selectedId);
   useEffect(() => {
     setCorrectionLinks(null);
@@ -534,7 +641,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const canWriteAnywhere = !!member && !!workspace && (isHQ ||
     workspace.branches.some((branch) => canCreate(member, branch.id)) ||
     (workspace.subspaces || []).some((space) => canCreate(member, null, space.id)));
-  const isReviewer = !!member && !personal && hasPresetPermission(member.role, 'review_record');
+  const isReviewer = !!member && !personal && !!workspace && (hasPresetPermission(member.role, 'review_record') ||
+    workspace.branches.some((branch) => branchAccess(member, branch.id) === 'admin') ||
+    (workspace.subspaces || []).some((space) => subspaceAccess(member, space.id) === 'admin'));
   const adminOf = (kind: SpaceKind, id: string) =>
     !!member && (kind === 'branch' ? branchAccess(member, id) : subspaceAccess(member, id)) === 'admin';
   const hasSpaces = workspace?.kind === 'organization'
@@ -547,7 +656,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     ...(isReviewer ? (['approvals'] as View[]) : []),
     ...(workspace?.kind === 'organization' && hasSpaces ? (['branches'] as View[]) : []),
     ...(workspace?.kind === 'group' && hasSpaces ? (['subspaces'] as View[]) : []),
-    ...(workspace && !personal ? (['members', 'votes'] as View[]) : []),
+    ...(workspace && !personal ? (['members', 'votes', 'agenda'] as View[]) : []),
+    ...(workspace && canViewActivity(member, workspace) ? (['activity'] as View[]) : []),
+    ...(workspace && canViewInsights(member, workspace) ? (['insights'] as View[]) : []),
     ...(isHQ || scoped.some((r) => r.publication === 'archived') ? (['archive'] as View[]) : []),
   ]);
   const allowedKey = Array.from(allowedViews).join(',');
@@ -561,9 +672,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         items: drafts, link: { label: 'View my drafts', view: 'drafts' } };
     }
     if (isReviewer)
-      return { eyebrow: 'NEEDS YOUR ATTENTION', title: pending.length ? 'A decision starts here.' : 'All caught up.',
-        text: pending.length ? `${pending.length} ${pending.length === 1 ? 'record is' : 'records are'} waiting for your review.` : 'No records are waiting for review.',
-        items: pending, link: { label: 'View review queue', view: 'approvals' } };
+      return { eyebrow: 'NEEDS YOUR ATTENTION', title: toReview.length ? 'A decision starts here.' : 'All caught up.',
+        text: toReview.length ? `${toReview.length} ${toReview.length === 1 ? 'record is' : 'records are'} waiting for your review.` : 'No records are waiting for review.',
+        items: toReview, link: { label: 'View review queue', view: 'approvals' } };
     const publishable = active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish'));
     if (publishable.length)
       return { eyebrow: 'READY TO PUBLISH', title: 'Approved and waiting for you.',
@@ -577,7 +688,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     const inReview = active.filter((r) => r.approval === 'pending');
     if (canWriteAnywhere && inReview.length)
       return { eyebrow: 'IN REVIEW', title: 'With the reviewers.',
-        text: `${inReview.length} ${inReview.length === 1 ? 'record is' : 'records are'} waiting for ${reviewerNoun}.`,
+        text: `${inReview.length} ${inReview.length === 1 ? 'record is' : 'records are'} waiting for review.`,
         items: inReview, link: { label: 'View records', view: 'records', filter: 'review' } };
     const mine = active.flatMap((record) => record.actions
       .filter((item) => !item.done && item.assigneeIds?.includes(identity.id))
@@ -653,8 +764,22 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       if (stored) {
         const parsed = JSON.parse(stored) as Partial<DemoState>;
         if (Array.isArray(parsed.workspaces) && parsed.workspaces.length && Array.isArray(parsed.records)) {
-          setWorkspaces(parsed.workspaces);
-          setRecords(parsed.records);
+          // Saved demos keep the sample's description and print colour when they have none of their own.
+          const sampleSpaces = demoState().workspaces;
+          setWorkspaces(parsed.workspaces.map((space) => {
+            const sample = sampleSpaces.find((entry) => entry.id === space.id);
+            const described = sample && space.description === undefined ? { ...space, description: sample.description, printColor: space.printColor || sample.printColor } : space;
+            return sample && described.aiDrafting === undefined ? { ...described, aiDrafting: !!sample.aiDrafting } : described;
+          }));
+          // Demos saved before review routing existed: sample records take the sample's routing, others stay in their space.
+          const sample = demoState().records;
+          setRecords(
+            parsed.records.map((record) =>
+              record.reviewBy || (!record.branchId && !record.subspaceId)
+                ? record
+                : { ...record, reviewBy: sample.find((entry) => entry.id === record.id)?.reviewBy || (record.approval === 'pending' ? 'headquarters' : 'space') }
+            )
+          );
           setWorkspaceId(rememberedWorkspace('demo', parsed.workspaces));
           if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
           if (Array.isArray(parsed.quotes)) setQuotes(parsed.quotes.filter((quote) => quote.status !== 'cancelled'));
@@ -807,7 +932,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     let cancelled = false;
     setBriefingLoading(true);
     const timer = setTimeout(() => {
-      request(`briefing?q=${encodeURIComponent(briefingQuery)}`)
+      request(`briefing?${new URLSearchParams({ q: briefingQuery, window: briefingWindow })}`)
         .then((data) => {
           if (cancelled || generation !== briefingGeneration.current) return;
           setBriefingData({ decisions: data.decisions || [], actions: data.actions || [] });
@@ -817,14 +942,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         .finally(() => { if (!cancelled) setBriefingLoading(false); });
     }, briefingQuery ? 250 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [demo, view, briefingQuery]);
+  }, [demo, view, briefingQuery, briefingWindow]);
   async function loadMoreBriefing(section: 'decisions' | 'actions') {
     if (demo || briefingLoading || briefingMoreLoading || !briefingPages[section].hasMore) return;
     const generation = briefingGeneration.current;
     const nextPage = briefingPages[section].page + 1;
     setBriefingMoreLoading(section);
     try {
-      const params = new URLSearchParams({ q: briefingQuery });
+      const params = new URLSearchParams({ q: briefingQuery, window: briefingWindow });
       if (briefingPages[section].nextCursor) params.set(section === 'decisions' ? 'decisionCursor' : 'actionCursor', briefingPages[section].nextCursor!);
       else params.set(section === 'decisions' ? 'decisionPage' : 'actionPage', String(nextPage));
       const data = await request(`briefing?${params}`);
@@ -862,6 +987,15 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, allowedKey, view]);
   useEffect(() => {
+    setBranchFilter(lensDefault);
+  }, [workspaceId, lensDefault]);
+  useEffect(() => {
+    setSendToHeadquarters(selected?.reviewBy === 'headquarters' && !!(selected.branchId || selected.subspaceId));
+    setForesightOpen(false);
+    // Only a different record resets the choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+  useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => setNotice(''), 5000);
     return () => clearTimeout(timeout);
@@ -876,13 +1010,12 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       // In a personal space a draft is anything not yet finalized; finalizing locks without publishing.
       const isDraft = personal ? r.approval !== 'approved' : r.publication === 'draft';
       if (view === 'drafts' && (r.authorId !== identity.id || !isDraft)) return false;
-      if (view === 'approvals' && r.approval !== 'pending') return false;
+      if (view === 'approvals' && !toReview.includes(r)) return false;
       if (recordFilter === 'published' && r.publication !== 'published') return false;
       if (recordFilter === 'finalized' && r.approval !== 'approved') return false;
       if (recordFilter === 'drafts' && !isDraft) return false;
       if (recordFilter === 'review' && r.approval !== 'pending') return false;
       return (
-        (branchFilter === 'all' || r.branchId === branchFilter || r.subspaceId === branchFilter) &&
         `${r.title} ${r.authorName} ${r.discussion}`
           .toLowerCase()
           .includes(query.toLowerCase())
@@ -958,7 +1091,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     setError('');
   }
   /** The demo's calendar file, built by the same rules as a real subscription. */
-  function demoCalendar() {
+  /** What the demo visitor can see across the sample workspaces, by the same rules as the server. */
+  function demoPersonalSource() {
     const spaces = workspaces.flatMap((space) => {
       const person = membership(space, identity.id);
       return person ? [{ workspace: space, member: person }] : [];
@@ -971,6 +1105,32 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       const current = { ...vote, ...(settle(vote, entry.workspace, now) || {}) };
       return [resolutionView(current, entry.workspace, identity.id, workspaceForMember(entry.workspace, identity.id).members)];
     });
+    return { spaces, readable, now, votes };
+  }
+  /** The demo's reminder and digest emails, built by the same rules as real ones. Nothing is sent. */
+  function demoEmails() {
+    const { spaces, readable, now, votes } = demoPersonalSource();
+    const source = {
+      userId: identity.id,
+      today: now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }),
+      now,
+      spaces,
+      records: readable,
+      progress: demoTaskProgress.filter((entry) => entry.userId === identity.id),
+      votes,
+      bridges: [],
+      goals: goals.filter((goal) => spaces.some(({ workspace: space, member: person }) => space.id === goal.workspaceId && canReadGoal(goal, person))),
+    };
+    const url = window.location.origin;
+    const items = collectReminders(source);
+    const digest = buildDigest(source);
+    return {
+      reminders: items.length ? remindersEmail({ name: identity.name, items, url }) : null,
+      digest: digestIsEmpty(digest) ? null : digestEmail({ name: identity.name, digest, url }),
+    };
+  }
+  function demoCalendar() {
+    const { spaces, readable, now, votes } = demoPersonalSource();
     const events = collectCalendarEvents({
       userId: identity.id,
       origin: window.location.origin,
@@ -1353,7 +1513,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       setInvitations((all) => all.filter((invitation) => kind === 'branch'
         ? !invitation.branchIds.includes(id)
         : !invitation.subspaceGrants?.some((grant) => grant.subspaceId === id)));
-      if (branchFilter === id) setBranchFilter('all');
+      if (branchFilter === id) setBranchFilter(lensDefault);
       setNotice(kind === 'branch'
         ? `Branch deleted. Its records and goals are kept in ${destinationName} as private.`
         : `Subspace deleted. Its records are kept and now belong to ${destinationName}.`);
@@ -1379,9 +1539,29 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     setDemoVotes(fresh.resolutions);
     setDemoActorId(DEMO_USER.id);
     await clearDemoFiles().catch(() => {});
+    clearDemoExtras();
+    try {
+      localStorage.setItem(DEMO_ANCHOR_KEY, lagosDay());
+    } catch {
+      /* Nothing stored. */
+    }
     switchWorkspace('demo-org');
     setNotice('Demo reset to the original sample.');
   }
+  // The demo's record updates, read from its own history, comments and agenda.
+  const [demoCommentList] = useDemoList<ReviewComment>('comments', seedComments, demo);
+  const [demoAgendaList] = useDemoAgenda(demo);
+  const [demoReads, setDemoReads] = useDemoList<string>('notice-reads', () => [], demo);
+  const demoUpdates = useMemo(
+    () =>
+      demo
+        ? demoNotices({ identityId: identity.id, workspaces, records, comments: demoCommentList, agenda: demoAgendaList }).map((notice) =>
+            demoReads.includes(`${identity.id}:${notice.id}`) ? { ...notice, readAt: notice.createdAt } : notice
+          )
+        : [],
+    [demo, identity.id, workspaces, records, demoCommentList, demoAgendaList, demoReads]
+  );
+  const bellCount = voteNoticeCount + (demo ? demoUpdates.filter((notice) => !notice.readAt).length : 0);
   const viewContext: ViewContext | null = workspace
     ? {
         demo,
@@ -1471,6 +1651,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               revision: 1,
               history: [],
               reviewNote: '',
+              reviewBy: 'space',
             }
           : saved!.record!;
         if (demo)
@@ -1513,9 +1694,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             : personal ? 'only you' : 'its author and the administrators';
   const roleName = (role: Role) =>
     workspace?.kind === 'group' && role === 'head_admin' ? 'Group administrator' : roleLabels[role];
+  /** Who a submission goes to, in words. */
+  function reviewerFor(record: MinutesRecord, toHeadquarters: boolean) {
+    const top = workspace?.kind === 'group' ? 'the group administrators' : 'headquarters';
+    if ((!record.branchId && !record.subspaceId) || toHeadquarters) return top;
+    const place = record.subspaceId ? subspaceLabel(record.subspaceId) : `the ${branchLabel(record.branchId!)} branch`;
+    return `the administrators of ${place}`;
+  }
   function actionPrompt(action: RecordAction, record: MinutesRecord): ConfirmOptions {
     const name = `“${record.title}”`;
-    const reviewer = workspace?.kind === 'group' ? 'the group administrators' : 'headquarters';
+    const reviewer = reviewerFor(record, sendToHeadquarters);
     switch (action) {
       case 'submit':
         return { title: `Submit ${name} for review?`, message: `It goes to ${reviewer}. You cannot edit it while it is being reviewed.`, confirmLabel: 'Submit for review' };
@@ -1554,12 +1742,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
           revision: record.revision,
           ...(action === 'set_visibility' ? { visibility: publishVisibility } : {}),
           ...(action === 'request_changes' ? { note: reviewFeedback } : {}),
+          ...(action === 'submit' ? { reviewBy: sendToHeadquarters ? 'headquarters' : 'space' } : {}),
         }).catch((e) => reloadAfterConflict(e, record.id))
       ).record;
     const now = new Date().toISOString();
     const changes = workflowChanges(record, member, action, {
       visibility: action === 'set_visibility' ? publishVisibility : undefined,
       note: reviewFeedback,
+      reviewBy: sendToHeadquarters ? 'headquarters' : 'space',
     });
     const next: MinutesRecord = {
       ...record,
@@ -1583,7 +1773,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       setReviewFeedback('');
       setNotice(
         action === 'submit'
-          ? `Sent to ${workspace?.kind === 'group' ? 'the group administrators' : 'headquarters'} for review.`
+          ? `Sent to ${reviewedAtHeadquarters(record) ? (workspace?.kind === 'group' ? 'the group administrators' : 'headquarters') : reviewerFor(record, false)} for review.`
           : action === 'publish'
             ? `Published · ${audienceLabel(record.visibility)}`
             : action === 'set_visibility'
@@ -1647,6 +1837,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         ? {
             id: crypto.randomUUID(),
             name: newName.trim(),
+            description: newDescription.replace(/\s+/g, ' ').trim(),
+            printColor: 'purple',
             kind,
             members: [
               {
@@ -1660,9 +1852,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             branches: [],
             createdAt: new Date().toISOString(),
           }
-        : (await request('workspaces', 'POST', { name: newName, kind }))
+        : (await request('workspaces', 'POST', { name: newName, description: newDescription, kind }))
             .workspace;
       setWorkspaces((all) => [...all, created]);
+      setNewDescription('');
       switchWorkspace(created.id);
       setModal(null);
       setNotice('Your workspace is ready.');
@@ -1748,7 +1941,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
           }],
         }));
         setModal(null);
-        setNotice(`${name} joined. In a real workspace they get a private link that expires in 7 days.`);
+        setNotice(`${name} joined. In a real workspace they get an email with a private link that expires in 7 days.`);
         return;
       }
       const result = await request('invitations', 'POST', {
@@ -1772,6 +1965,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
         return;
       }
       setInviteUrl(result.url);
+      setInviteEmailed(!!result.emailed);
       // Reissuing replaces the person's earlier link on the server, so mirror that here.
       const created: InvitationSummary = result.invitation;
       setInvitations((all) => [
@@ -1833,7 +2027,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
     anchor.click();
     URL.revokeObjectURL(url);
   }
-  const navBadge = (item: View) => (item === 'approvals' ? pending.length : item === 'notifications' ? voteNoticeCount : 0);
+  const navBadge = (item: View) => (item === 'approvals' ? toReview.length : item === 'notifications' ? bellCount : 0);
   const groupOpen = (group: (typeof NAV_GROUPS)[number]) => openGroups[group.id] ?? group.defaultOpen;
   function toggleGroup(id: string, open: boolean) {
     setOpenGroups((all) => {
@@ -2060,7 +2254,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   onClick={() => navigate(item)}
                 >
                   <Icon />
-                  <span>{viewNames[item]}</span>
+                  <span>{viewLabel(item)}</span>
                   {navBadge(item) > 0 && <b>{navBadge(item)}</b>}
                 </button>
               ));
@@ -2076,7 +2270,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     aria-controls={`nav-group-${group.id}`}
                     onClick={() => toggleGroup(group.id, open)}
                   >
-                    <span>{group.label}</span>
+                    <span>{t(`group.${group.id}`, group.label)}</span>
                     {hidden > 0 && <b>{hidden}</b>}
                     <FiChevronDown />
                   </button>
@@ -2119,10 +2313,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               }
             >
               <FiHelpCircle />
-              Quick guide
+              {t('ui.quickGuide', 'Quick guide')}
             </button>
             <div className="mn-profile">
-              <button className="mn-avatar" onClick={() => navigate('profile')} aria-label="Open your profile">{initials(identity.name)}</button>
+              <button className="mn-avatar" onClick={() => navigate('profile')} aria-label="Open your profile"><AvatarFace userId={identity.id} name={identity.name} /></button>
               <span>
                 <strong>{identity.name}</strong>
                 <small>
@@ -2151,11 +2345,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               >
                 <FiMenu />
               </button>
-              <span>Workspace</span>
+              <span>{t('ui.workspace', 'Workspace')}</span>
               <FiChevronRight />
-              <strong>{viewNames[view]}</strong>
+              <strong>{viewLabel(view)}</strong>
             </div>
             <div className="mn-topbar-right">
+              <button type="button" className="mn-search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search your records (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">
+                <FiSearch /> <span>{t('ui.search', 'Search')}</span> <kbd>Ctrl K</kbd>
+              </button>
               <Link href="/offline" className="mn-icon-button" aria-label="Open offline drafting"><FiEdit3 /></Link>
               <span className="mn-today">
                 {new Date().toLocaleDateString('en-GB', {
@@ -2173,10 +2370,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   onClick={() => navigate('notifications')}
                 >
                   <FiBell />
-                  {(voteNoticeCount > 0 || (isReviewer && pending.length > 0)) && <span />}
+                  {(bellCount > 0 || (isReviewer && toReview.length > 0)) && <span />}
                 </button>
               )}
-              <button className="mn-avatar mn-avatar-small" onClick={() => navigate('profile')} aria-label="Open your profile">{initials(identity.name)}</button>
+              <button className="mn-avatar mn-avatar-small" onClick={() => navigate('profile')} aria-label="Open your profile"><AvatarFace userId={identity.id} name={identity.name} /></button>
             </div>
           </header>
           {demo && (
@@ -2220,16 +2417,18 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             <div className="mn-page-heading">
               <div>
                 <span className="mn-eyebrow">
-                  {['memories', 'profile', 'favorites', 'briefing', 'notifications', 'future', 'time_bridge'].includes(view) ? 'Across your workspaces' : workspace?.name || 'WELCOME TO MINUTES'}
+                  {['memories', 'profile', 'favorites', 'briefing', 'notifications', 'future', 'time_bridge'].includes(view) ? t('ui.across', 'Across your workspaces') : workspace?.name || 'WELCOME TO MINUTES'}
                 </span>
                 <h1>
                   {view === 'overview'
-                    ? 'A little clarity. A lasting record.'
-                    : viewNames[view]}
+                    ? t('ui.overviewTitle', 'A little clarity. A lasting record.')
+                    : viewLabel(view)}
                 </h1>
                 <p>
                   {view === 'overview'
-                    ? personal
+                    ? workspace?.description
+                      ? workspace.description
+                      : personal
                       ? 'Your notes, decisions and personal history. All in one place.'
                       : 'Your meetings, decisions, and shared history. All in one place.'
                     : view === 'approvals'
@@ -2262,18 +2461,24 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                           ? 'Motions decided between meetings, by the people they affect.'
                                         : view === 'notifications'
                                           ? 'What is waiting on you, across every workspace.'
+                                        : view === 'agenda'
+                                          ? 'What members want the next meeting to discuss.'
+                                        : view === 'activity'
+                                          ? 'Who approved, published, changed access or deleted what.'
+                                        : view === 'insights'
+                                          ? 'Meeting frequency and follow-through, space by space.'
                                       : view === 'profile'
                                         ? 'Your work and your places in Minutes.'
                                         : 'Find the conversations and decisions that matter.'}
                 </p>
               </div>
-              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'notifications', 'future', 'time_bridge', 'profile'].includes(view) && (
+              {canWriteAnywhere && !['settings', 'branches', 'subspaces', 'members', 'goals', 'memories', 'quotes', 'favorites', 'briefing', 'votes', 'agenda', 'activity', 'insights', 'notifications', 'future', 'time_bridge', 'profile'].includes(view) && (
                 <button
                   className="mn-button mn-primary"
                   onClick={() => openCreate()}
                 >
                   <FiPlus />
-                  New record
+                  {t('ui.newRecord', 'New record')}
                 </button>
               )}
               {view === 'members' &&
@@ -2289,6 +2494,23 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   </button>
                 )}
             </div>
+            {workspace && branchFilter !== lensDefault && ['overview', 'records', 'drafts', 'approvals', 'actions', 'archive'].includes(view) && (
+              <div className="mn-lens-bar" role="status">
+                <FiLayers />
+                <span>
+                  {branchFilter === 'all' ? (
+                    <>Showing records from <strong>{workspace.kind === 'group' ? 'every space' : 'every branch'}</strong> at once</>
+                  ) : (
+                    <>
+                      Inside <strong>{workspace.subspaces?.find((space) => space.id === branchFilter)?.name || branchLabel(branchFilter)}</strong>: its own records and action items
+                    </>
+                  )}
+                </span>
+                <button className="mn-text-button" onClick={() => setBranchFilter(lensDefault)}>
+                  {lensDefault === 'main' ? (workspace.kind === 'group' ? 'Back to the whole group' : 'Back to headquarters') : 'Show all my spaces'}
+                </button>
+              </div>
+            )}
             {error && (
               <div className="mn-alert" role="alert">
                 <span>{error}</span>
@@ -2511,10 +2733,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                             }
                           : {
                               label: 'Awaiting review',
-                              number: pending.length,
+                              number: isReviewer ? toReview.length : pending.length,
                               Icon: FiClock,
-                              text: pending.length
-                                ? isReviewer ? 'A fresh perspective needed' : `With ${reviewerNoun}`
+                              text: (isReviewer ? toReview.length : pending.length)
+                                ? isReviewer ? 'A fresh perspective needed' : 'With the reviewers'
                                 : 'Everything is up to date',
                               color: 'amber',
                               target: (isReviewer ? 'approvals' : 'records') as View,
@@ -2557,12 +2779,12 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         workspace={workspace}
                         fullWorkspace={fullWorkspace}
                         member={member}
-                        records={scoped}
+                        records={lensed}
                         goals={scopedGoals}
                         progress={demo ? demoTaskProgress : []}
                         demoVotes={demo ? demoVotes : undefined}
                         demoMemories={demo ? demoMemories : undefined}
-                        pendingReview={isReviewer ? pending.length : 0}
+                        pendingReview={isReviewer ? toReview.length : 0}
                         publishable={personal || !member ? 0 : active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish')).length}
                         onNavigate={(to) => navigate(to)}
                         onOpenRecord={openRecord}
@@ -2575,7 +2797,13 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                             Recent records{' '}
                             <span className="mn-count">{active.length}</span>
                           </h2>
-                          <p>{personal ? 'The latest pages in your story.' : 'The latest pages in your shared story.'}</p>
+                          <p>
+                            {personal
+                              ? 'The latest pages in your story.'
+                              : branchFilter === 'main'
+                                ? `${workspace.kind === 'group' ? 'Whole-group' : 'Headquarters'} records, and anything sent to you. Open a ${workspace.kind === 'group' ? 'space' : 'branch'} to see its own.`
+                                : 'The latest pages in your shared story.'}
+                          </p>
                         </div>
                         <button
                           className="mn-button mn-secondary mn-small"
@@ -2634,7 +2862,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                     .map((r) => r.date)
                                     .sort()
                                     .pop();
-                                  const waiting = isReviewer ? here.filter((r) => r.approval === 'pending').length : 0;
+                                  const waiting = member && isReviewer ? here.filter((r) => r.approval === 'pending' && canAct(r, member, 'approve')).length : 0;
                                   return (
                                     <small>
                                       {here.length} {here.length === 1 ? 'record' : 'records'}
@@ -2719,7 +2947,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                             value={branchFilter}
                             onChange={(e) => setBranchFilter(e.target.value)}
                           >
-                            <option value="all">{workspace.kind === 'group' ? 'All spaces' : isHQ ? 'All branches' : 'All my branches'}</option>
+                            {lensDefault === 'main' && <option value="main">{workspace.kind === 'group' ? 'Whole group' : 'Headquarters'}</option>}
+                            {lensDefault !== 'main' && <option value="all">{workspace.kind === 'group' ? 'All spaces' : 'All my branches'}</option>}
                             {workspace.kind === 'organization'
                               ? workspace.branches.map((b) => (
                                   <option key={b.id} value={b.id}>
@@ -2731,6 +2960,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                     {space.name}
                                   </option>
                                 ))}
+                            {lensDefault === 'main' && <option value="all">{workspace.kind === 'group' ? 'Every space at once' : 'Every branch at once'}</option>}
                           </select>
                         )}
                       </div>
@@ -2835,7 +3065,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     <div className="mn-member-list">
                       {workspace.members.map((m) => (
                         <div className="mn-member-row" key={m.userId}>
-                          <span className="mn-avatar">{initials(m.name)}</span>
+                          <span className="mn-avatar"><AvatarFace userId={m.userId} name={m.name} /></span>
                           <div>
                             <strong>
                               {m.name}
@@ -2991,7 +3221,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 {view === 'archive' && (
                   <section className="mn-panel">
                     <div className="mn-panel-heading"><h2>Preserved, not forgotten</h2><p>Archived records retain their content and history.</p></div>
-                    {recordTable(scoped.filter((r) => r.publication === 'archived'))}
+                    {recordTable(lensed.filter((r) => r.publication === 'archived'))}
                   </section>
                 )}
                 {view === 'goals' && viewContext && (
@@ -3038,6 +3268,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     onMinute={minuteResolution}
                   />
                 )}
+                {view === 'agenda' && viewContext && <AgendaView ctx={viewContext} onStartMeeting={(spaceId) => openCreate(spaceId)} />}
+                {view === 'activity' && viewContext && (
+                  <ActivityView ctx={viewContext} fullWorkspace={fullWorkspace || workspace} records={scoped} demoVotes={demoVotes} />
+                )}
+                {view === 'insights' && viewContext && <InsightsView ctx={viewContext} records={scoped} demoProgress={demo ? demoTaskProgress : []} />}
                 {view === 'notifications' && <NotificationsView demo={demo} demoItems={demoVotes.flatMap((vote): VoteNotification[] => {
                   const space = workspaces.find((item) => item.id === vote.workspaceId);
                   if (!space || vote.status !== 'open' || new Date(vote.closesAt).getTime() <= Date.now()) return [];
@@ -3046,7 +3281,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   const represented = (vote.proxies || []).filter((grant) => grant.toId === identity.id && !vote.ballots.some((ballot) => ballot.userId === grant.fromId)).length;
                   return own || represented ? [{ id: vote.id, workspaceId: space.id, workspaceName: space.name, title: vote.title, closesAt: vote.closesAt, own, represented }] : [];
                 })} onOpen={(id) => { switchWorkspace(id); navigate('votes'); }}
-                  onOpenFuture={(id, recordId) => openRecordIn(id, recordId)} />}
+                  onOpenFuture={(id, recordId) => openRecordIn(id, recordId)}
+                  onOpenAgenda={(id) => { switchWorkspace(id); navigate('agenda'); }}
+                  demoUpdates={demoUpdates}
+                  onDemoRead={(ids) => setDemoReads((all) => Array.from(new Set([...all, ...ids.map((id) => `${identity.id}:${id}`)])))}
+                  onUnreadChange={() => setNoticeTick((tick) => tick + 1)} />}
                 {view === 'future' && <FutureWitnessView demo={demo} identityId={identity.id} workspace={workspace} member={member}
                   personalWorkspaceIds={workspaces.filter((space) => space.kind === 'personal').map((space) => space.id)}
                   records={scoped} onOpenRecord={openRecordIn} />}
@@ -3057,6 +3296,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     data={demo ? demoBriefing : briefingData}
                     query={briefingQuery}
                     onQueryChange={setBriefingQuery}
+                    range={briefingWindow}
+                    onRangeChange={setBriefingWindow}
                     loading={!demo && briefingLoading}
                     hasMore={!demo && briefingPages.decisions.hasMore}
                     hasMoreActions={!demo && briefingPages.actions.hasMore}
@@ -3066,7 +3307,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   />
                 )}
                 {view === 'profile' && (
-                  <ProfileView demo={demo} identity={identity} workspaces={workspaces} currentWorkspaceId={workspaceId}
+                  <ProfileView demo={demo} identity={identity} workspaces={workspaces} currentWorkspaceId={workspaceId} notify={setNotice}
                     records={demo ? records.filter((record) => { const space = workspaces.find((entry) => entry.id === record.workspaceId); const person = space && membership(space, identity.id); return !!person && canRead(record, person); }) : scoped}
                     goals={demo ? goals : scopedGoals}
                     onOpenWorkspace={(id) => { switchWorkspace(id); }}
@@ -3079,8 +3320,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         <button className="mn-button mn-secondary" onClick={resetDemo}>Reset the demo</button>
                       </>
                     )}>
-                    <EmailAlertsPanel demo={demo} />
+                    <EmailAlertsPanel demo={demo} demoPreview={demo ? demoEmails : undefined} />
                     <CalendarPanel demo={demo} sample={demo ? demoCalendar : undefined} />
+                    <DisplayPanel />
                   </ProfileView>
                 )}
                 {view === 'settings' && (
@@ -3091,6 +3333,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                           <FiLayers />
                         </span>
                         <h2>{workspace.name}</h2>
+                        {workspace.description && <p className="mn-workspace-description">{workspace.description}</p>}
                         <p>
                           {workspace.kind === 'organization'
                             ? 'Organization'
@@ -3119,8 +3362,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                               {personal
                                 ? 'Only you, unless you publish a record publicly'
                                 : workspace.kind === 'group'
-                                  ? 'Owner & group administrators'
-                                  : 'Owner & headquarters administrators'}
+                                  ? 'Subspace administrators for their own space; group administrators for everyone'
+                                  : 'Branch administrators for their own branch; headquarters for the whole organization'}
                             </dd>
                           </div>
                           <div>
@@ -3180,6 +3423,18 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         )}
                       </section>
                     </div>
+                    {viewContext && (
+                      <WorkspaceSettings
+                        ctx={viewContext}
+                        records={scoped}
+                        demoData={demo ? {
+                          votes: demoVotes.filter((vote) => vote.workspaceId === workspace.id),
+                          goals: goals.filter((goal) => goal.workspaceId === workspace.id),
+                          quotes: quotes.filter((quote) => quote.workspaceId === workspace.id),
+                          attachments: demoAttachments,
+                        } : undefined}
+                      />
+                    )}
                     {!personal && (
                       <RolePresets
                         kind={workspace.kind}
@@ -3199,6 +3454,16 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             </footer>
           </main>
         </div>
+        {searchOpen && (
+          <SearchDialog
+            demo={demo}
+            identityId={identity.id}
+            workspaces={workspaces}
+            demoRecords={demo ? records : []}
+            onOpenRecord={openRecordIn}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
         {notice && (
           <div className="mn-toast" role="status">
             <FiCheckCircle />
@@ -3241,6 +3506,18 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Your organization or family name"
+                />
+              </label>
+              <label>
+                <span>
+                  What is it for? <small>Optional · members see this</small>
+                </span>
+                <textarea
+                  rows={2}
+                  maxLength={DESCRIPTION_LIMIT}
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="e.g. Minutes and decisions of the Lagos youth association, since 2019"
                 />
               </label>
               <div className="mn-kind-options">
@@ -3468,8 +3745,10 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               {inviteUrl ? (
                 <>
                   <p>
-                    Share this link with {inviteEmail}. It expires in 7 days and
-                    only that verified email can accept it.
+                    {inviteEmailed
+                      ? `We emailed this invitation to ${inviteEmail}. You can also share the link yourself. `
+                      : `Share this link with ${inviteEmail}. `}
+                    It expires in 7 days and only that verified email can accept it.
                   </p>
                   <label>
                     Invitation link
@@ -3626,11 +3905,33 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               {!demo && member && <HistoryLinks key={`${selected.workspaceId}:${selected.id}`} workspaceId={selected.workspaceId} recordId={selected.id}
                 canLink={canCreate(member, selected.branchId, selected.subspaceId)}
                 onOpenRecord={openRecordIn} onOpenGoal={(id) => { switchWorkspace(id); navigate('goals'); }} />}
-              {member && <FutureWitnessView key={`future:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
-                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn}
-                personalWorkspaceIds={workspaces.filter((space) => space.kind === 'personal').map((space) => space.id)} />}
-              {member && <TimeBridgeView key={`time-bridge:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
-                records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />}
+              {member && showForesight && (
+                // Optional tools, folded away until someone wants them; they load only when opened.
+                <details
+                  key={`foresight:${selected.id}`}
+                  className="mn-foresight-fold"
+                  onToggle={(event) => setForesightOpen((event.currentTarget as HTMLDetailsElement).open)}
+                >
+                  <summary>
+                    <FiCompass />
+                    <span>
+                      <strong>Look ahead</strong>
+                      <small>Future Witness and Time Bridge: test an expectation later, keep a path not taken, or leave a letter</small>
+                    </span>
+                    <em>Optional</em>
+                    <FiChevronDown className="mn-foresight-chevron" />
+                  </summary>
+                  {foresightOpen && (
+                    <>
+                      <FutureWitnessView key={`future:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                        records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn}
+                        personalWorkspaceIds={workspaces.filter((space) => space.kind === 'personal').map((space) => space.id)} />
+                      <TimeBridgeView key={`time-bridge:${selected.id}`} demo={demo} identityId={identity.id} workspace={workspace} member={member}
+                        records={scoped} sourceRecord={selected} onOpenRecord={openRecordIn} />
+                    </>
+                  )}
+                </details>
+              )}
               {(selected.correctionOfId || correctionLinks?.correction) && (
                 <section className="mn-correction-trail" aria-label="Record correction trail">
                   <strong>History thread</strong>
@@ -3682,6 +3983,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   <strong>Requested changes</strong>
                   <p>{selected.reviewNote}</p>
                 </div>
+              )}
+              {workspace && (
+                <ReviewComments key={`comments:${selected.id}`} demo={demo} record={selected} workspace={workspace} member={member} identity={identity} />
               )}
               <AttachmentsPanel
                 demo={demo}
@@ -3814,6 +4118,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   ))}
                 </section>
               )}
+              {workspace && (
+                <SignOff key={`signoff:${selected.id}`} demo={demo} record={selected} workspace={workspace} member={member} identity={identity} run={run} />
+              )}
               {selected.nextMeeting && selected.type !== 'event' && (
                 <p className="mn-next-meeting">
                   <FiClock />
@@ -3883,6 +4190,15 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     <FiEdit3 />
                     Edit draft
                   </button>
+                )}
+                {member && !personal && canAct(selected, member, 'submit') && (selected.branchId || selected.subspaceId) && (
+                  <label className="mn-send-hq">
+                    <input type="checkbox" checked={sendToHeadquarters} onChange={(e) => setSendToHeadquarters(e.target.checked)} />
+                    <span>
+                      Send to {workspace?.kind === 'group' ? 'the group administrators' : 'headquarters'}
+                      <small>For minutes {workspace?.kind === 'group' ? 'they' : 'headquarters'} asked for. Otherwise this {workspace?.kind === 'group' ? 'space' : 'branch'}’s administrators review it.</small>
+                    </span>
+                  </label>
                 )}
                 {member && canAct(selected, member, 'submit') && (
                   <button

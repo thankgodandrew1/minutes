@@ -56,6 +56,28 @@ export function canCreate(member: Member, branchId: string | null, subspaceId?: 
   if (isHeadquarters(member)) return !branchId;
   return ['editor', 'admin'].includes(branchAccess(member, branchId) || '');
 }
+/** Records at headquarters level, and branch or subspace records sent there, are reviewed by headquarters. */
+export function reviewedAtHeadquarters(record: Pick<MinutesRecord, 'branchId' | 'subspaceId' | 'reviewBy'>) {
+  // Records from before routing existed carry no choice; they were submitted to headquarters, so they stay there.
+  return (!record.branchId && !record.subspaceId) || record.reviewBy !== 'space';
+}
+/** An administrator of the exact branch or subspace the record belongs to. */
+export function spaceAdmin(record: Pick<MinutesRecord, 'branchId' | 'subspaceId'>, member: Member) {
+  return record.subspaceId
+    ? subspaceAccess(member, record.subspaceId) === 'admin'
+    : !!record.branchId && branchAccess(member, record.branchId) === 'admin';
+}
+/**
+ * Whether a record belongs on headquarters' own lists: headquarters business, anything sent to
+ * headquarters, and what a space published to the whole workspace. A branch's internal records
+ * appear only when headquarters opens that branch.
+ */
+export function onHeadquartersList(record: Pick<MinutesRecord, 'branchId' | 'subspaceId' | 'reviewBy' | 'publication' | 'approval' | 'visibility'>) {
+  return (
+    reviewedAtHeadquarters(record) ||
+    (record.publication === 'published' && record.approval === 'approved' && (record.visibility === 'workspace' || record.visibility === 'public'))
+  );
+}
 export function hasExactBranch(member: Member, branchId: string | null) {
   return !!branchAccess(member, branchId);
 }
@@ -178,11 +200,9 @@ export function canAct(
       return canEdit(record, member) && record.title.trim().length > 0;
     case 'approve':
     case 'request_changes':
-      return (
-        hasPresetPermission(member.role, 'review_record') &&
-        record.approval === 'pending' &&
-        record.publication === 'draft'
-      );
+      if (record.approval !== 'pending' || record.publication !== 'draft') return false;
+      // Headquarters keeps oversight of every record; a space's administrators review what stays in their space.
+      return hasPresetPermission(member.role, 'review_record') || (!reviewedAtHeadquarters(record) && spaceAdmin(record, member));
     case 'publish':
       return (
         record.approval === 'approved' &&
@@ -190,7 +210,8 @@ export function canAct(
         (hasPresetPermission(member.role, 'publish_workspace') ||
           (branchAccess(member, record.branchId) === 'admin' &&
             record.visibility === 'branch' &&
-            !!record.branchId))
+            !!record.branchId) ||
+          (!!record.subspaceId && subspaceAccess(member, record.subspaceId) === 'admin' && record.visibility === 'subspace'))
       );
     case 'archive':
       return (

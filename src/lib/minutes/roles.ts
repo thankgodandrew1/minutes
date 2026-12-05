@@ -54,14 +54,14 @@ export const ROLE_PRESETS: Readonly<Record<RoleId, RolePreset>> = {
   head_admin: {
     label: 'Headquarters admin',
     description:
-      'Read branch records and make review decisions; edit headquarters records and manage branches.',
+      'Oversee every branch, review headquarters records and anything branches send to headquarters, and manage branches.',
     scope: 'Entire workspace',
     permissions: administration,
   },
   branch_admin: {
     label: 'Branch admin',
     description:
-      'Manage records, members and invitations within explicitly assigned branches.',
+      'Review, approve and publish their branch’s own records, and manage its members and invitations. Records sent to headquarters are reviewed there.',
     scope: 'Exact assigned branches',
     permissions: [
       'create_record',

@@ -3,9 +3,12 @@ import WorkspaceModel from '@/models/MinutesWorkspace';
 import ResolutionModel from '@/models/MinutesResolution';
 import WitnessModel from '@/models/MinutesFutureWitness';
 import RecordModel from '@/models/MinutesRecord';
+import NoticeModel from '@/models/MinutesNotice';
+import type { MinutesNotice } from '@/lib/minutes/notices';
 import {
   authenticated,
   apiError,
+  HttpError,
   methodNotAllowed,
 } from '@/lib/minutes/server';
 import {
@@ -26,7 +29,14 @@ export default async function handler(
 ) {
   try {
     const user = await authenticated(req, res);
-    if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
+    if (req.method === 'PATCH') {
+      // Mark updates as read: some by id, or all of them.
+      const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((id: unknown) => typeof id === 'string' && id.length <= 100).slice(0, 200) : [];
+      if (!ids.length && req.body.all !== true) throw new HttpError(400, 'Choose updates to mark as read.');
+      await NoticeModel.updateMany({ userId: user.id, readAt: null, ...(ids.length ? { id: { $in: ids } } : {}) }, { $set: { readAt: new Date() } });
+      return res.json({ ok: true });
+    }
+    if (req.method !== 'GET') return methodNotAllowed(res, ['GET', 'PATCH']);
     const spaces = (await WorkspaceModel.find({ 'members.userId': user.id })
       .select('id name kind members branches subspaces -_id')
       .lean()) as unknown as Workspace[];
@@ -123,8 +133,26 @@ export default async function handler(
           ]
         : [];
     });
+    // Updates on records: only those whose record the person can still read, in a workspace they still belong to.
+    const notices = (await NoticeModel.find({ userId: user.id, workspaceId: { $in: spaces.map((space) => space.id) } })
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .select('-_id')
+      .lean()) as unknown as (Omit<MinutesNotice, 'createdAt' | 'readAt'> & { createdAt: Date; readAt: Date | null })[];
+    const noticeRecords = notices.some((notice) => notice.recordId)
+      ? ((await RecordModel.find({ id: { $in: notices.flatMap((notice) => (notice.recordId ? [notice.recordId] : [])) } })
+          .select('id workspaceId branchId subspaceId authorId visibility approval publication -_id')
+          .lean()) as unknown as MinutesRecord[])
+      : [];
+    const updates: MinutesNotice[] = notices.flatMap((notice) => {
+      const space = byId.get(notice.workspaceId);
+      const member = space?.members.find((person) => person.userId === user.id);
+      const record = notice.recordId ? noticeRecords.find((entry) => entry.id === notice.recordId && entry.workspaceId === notice.workspaceId) : null;
+      if (!space || !member || (notice.recordId && (!record || !canRead(record, member)))) return [];
+      return [{ ...notice, workspaceName: space.name, createdAt: new Date(notice.createdAt).toISOString(), readAt: notice.readAt ? new Date(notice.readAt).toISOString() : null }];
+    });
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ notifications, futureTests });
+    return res.json({ notifications, futureTests, updates, unread: updates.filter((notice) => !notice.readAt).length });
   } catch (error) {
     return apiError(res, error);
   }

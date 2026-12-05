@@ -1,3 +1,7 @@
+import { recordAudit } from '@/lib/minutes/audit';
+import { sendNotices } from '@/lib/minutes/noticeServer';
+import { reviewedAtHeadquarters, spaceAdmin, isHeadquarters as atHeadquarters } from '@/lib/minutes/permissions';
+import { hasPresetPermission } from '@/lib/minutes/roles';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import RecordModel from '@/models/MinutesRecord';
@@ -126,6 +130,7 @@ export default async function handler(
         updatedAt: now,
         history: [],
         reviewNote: '',
+        reviewBy: 'space',
         ...(req.body.offlineMutationId ? { lastOfflineMutationId: req.body.offlineMutationId } : {}),
       };
       const document = {
@@ -139,6 +144,10 @@ export default async function handler(
             return { created, currentMember };
           })
         : { created: await RecordModel.create(document), currentMember: member };
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'record.created', summary: `created “${content.title}”`, targetType: 'record',
+        targetId: result.created.id, branchId, subspaceId,
+      });
       return res.status(201).json({
         record: recordForReader(
           result.created.toObject() as unknown as MinutesRecord,
@@ -207,6 +216,29 @@ export default async function handler(
         409,
         'This record has changed. Reload and try again.'
       );
+    // Workflow decisions go in the activity log; routine draft saves do not.
+    const verbs: Partial<Record<RecordAction, string>> = {
+      submit: 'submitted for review', approve: 'approved', request_changes: 'requested changes to', publish: 'published',
+      unpublish: 'unpublished', archive: 'archived', set_visibility: 'changed the audience of',
+    };
+    if (verbs[action])
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: `record.${action}`,
+        summary: `${verbs[action]} “${updated.title}”${action === 'set_visibility' ? ` (now ${updated.visibility})` : ''}`,
+        targetType: 'record', targetId: updated.id, branchId: updated.branchId, subspaceId: updated.subspaceId || null,
+      });
+    // Tell the people the decision concerns: reviewers when it arrives, the author when it is decided.
+    const actor = { actorId: user.id, actorName: member.name || user.name, recordId: updated.id, title: updated.title };
+    if (action === 'submit') {
+      const headquarters = workspace.members.filter((person) => hasPresetPermission(person.role, 'review_record')).map((person) => person.userId);
+      const local = workspace.members.filter((person) => !atHeadquarters(person) && spaceAdmin(updated, person)).map((person) => person.userId);
+      await sendNotices(workspace, reviewedAtHeadquarters(updated) || !local.length ? headquarters : local, { ...actor, kind: 'submitted', text: '' });
+    } else if (action === 'request_changes' || action === 'approve' || action === 'publish')
+      await sendNotices(workspace, [updated.authorId], {
+        ...actor,
+        kind: action === 'request_changes' ? 'changes_requested' : action === 'approve' ? 'approved' : 'published',
+        text: action === 'request_changes' ? updated.reviewNote || '' : '',
+      });
     return res.json({ record: recordForReader(updated, member) });
   } catch (error) {
     if (error instanceof WorkflowError)

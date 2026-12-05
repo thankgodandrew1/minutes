@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import WorkspaceModel from '@/models/MinutesWorkspace';
 import {
@@ -76,6 +77,11 @@ export default async function handler(
     );
     if (!result.matchedCount)
       throw new HttpError(409, 'Membership changed. Reload and try again.');
+    await recordAudit(workspace, { id: user.id, name: actor.name || user.name }, {
+      action: 'member.access_changed',
+      summary: `changed ${target.name}’s role or access (now ${assignment.role.replace('_', ' ')})`,
+      targetType: 'member', targetId: target.userId,
+    });
     return res.json({ member: { ...target, ...assignment, subspaceGrants, branchGrants } });
   } catch (error) {
     if (error instanceof MembershipError)

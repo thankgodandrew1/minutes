@@ -38,6 +38,10 @@ const schema = new Schema(
     subspaceRevision: { type: Number, default: 0, min: 0 },
     branchRevision: { type: Number, default: 0, min: 0 },
     spaceWriteRevision: { type: Number, default: 0, min: 0, select: false },
+    description: { type: String, default: '', maxlength: 300 },
+    printColor: { type: String, enum: ['purple', 'navy', 'green', 'maroon', 'teal', 'charcoal'], default: 'purple' },
+    // Off until the owner turns it on: drafting sends the notes someone pastes to an AI provider.
+    aiDrafting: { type: Boolean, default: false },
     createdAt: { type: String, required: true },
     invitations: { type: [Schema.Types.Mixed], default: [], select: false },
   },

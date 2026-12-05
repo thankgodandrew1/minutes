@@ -29,7 +29,8 @@ import {
   type Role,
 } from '@/lib/minutes/types';
 import type { InvitationSummary } from '@/lib/minutes/invitations';
-import { Dialog, formatDate, initials, request, useConfirm } from './shared';
+import { Dialog, formatDate, request, useConfirm } from './shared';
+import { AvatarFace } from './Avatar';
 import {
   accessHelp,
   accessLabels,
@@ -319,7 +320,7 @@ export default function SpacesView({
         }));
         setInviteEmail('');
         notify(
-          `${joined.name} joined. In a real workspace they get a private link that expires in 7 days.`
+          `${joined.name} joined. In a real workspace they get an email with a private link that expires in 7 days.`
         );
         return;
       }
@@ -348,6 +349,7 @@ export default function SpacesView({
         return;
       }
       setInviteLink(result.url);
+      if (result.emailed) notify(`We emailed the invitation to ${email}. You can also share the link below.`);
       setInvitations((all) => [
         ...all.filter((item) => item.email !== email),
         result.invitation,
@@ -457,7 +459,7 @@ export default function SpacesView({
                       className="mn-avatar"
                       title={person.name}
                     >
-                      {initials(person.name)}
+                      <AvatarFace userId={person.userId} name={person.name} />
                     </span>
                   ))}
                   {members.length > 5 && (
@@ -585,7 +587,7 @@ export default function SpacesView({
                   const access = accessIn(person, kind, open.id)!;
                   return (
                     <li key={person.userId}>
-                      <span className="mn-avatar">{initials(person.name)}</span>
+                      <span className="mn-avatar"><AvatarFace userId={person.userId} name={person.name} /></span>
                       <span className="mn-people-name">
                         <strong>
                           {person.name}

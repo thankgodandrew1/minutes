@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import ResolutionModel from '@/models/MinutesResolution';
@@ -96,6 +97,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         : (await ResolutionModel.create(build(workspace))).toObject();
       // Everyone who can vote hears about it by email too, unless they turned vote emails off.
       const emailed = await emailVoteOpened(created as MinutesResolution, workspace);
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'vote.opened', summary: `opened the vote “${fields.title}”`, targetType: 'vote', targetId: (created as MinutesResolution).id, branchId, subspaceId,
+      });
       return res.status(201).json({ resolution: viewFor(created as MinutesResolution, workspace, member), emailed });
     }
     if (typeof req.body.id !== 'string' || req.body.id.length > 100) throw new HttpError(400, 'Choose a vote.');
@@ -116,6 +120,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     if (!saved) throw new HttpError(404, 'Vote not found.');
     if (action === 'delegate') await emailProxyAppointed(saved, workspace, user.id, req.body.toId);
+    if (action === 'close' || action === 'withdraw')
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: action === 'close' ? 'vote.closed' : 'vote.withdrawn',
+        summary: action === 'close' ? `closed the vote “${saved.title}” early${saved.outcome ? ` (${saved.outcome.replace('_', ' ')})` : ''}` : `withdrew the vote “${saved.title}”`,
+        targetType: 'vote', targetId: saved.id, branchId: saved.branchId, subspaceId: saved.subspaceId,
+      });
     return res.json({ resolution: viewFor(saved, workspace, member) });
   } catch (error) {
     if (error instanceof ResolutionError) return res.status(error.status).json({ error: error.message });

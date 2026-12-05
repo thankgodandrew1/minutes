@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/minutes/audit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import WorkspaceModel from '@/models/MinutesWorkspace';
@@ -34,7 +35,12 @@ export default async function handler(
     if (req.method === 'DELETE') {
       if (!isHeadquarters(member))
         throw new HttpError(403, 'Only headquarters can delete a branch.');
-      return res.json(await deleteSpace(workspace, user, 'branch', req.body));
+      const name = workspace.branches.find((item) => item.id === req.body.id || item.id === req.body.branchId)?.name || 'a branch';
+      const outcome = await deleteSpace(workspace, user, 'branch', req.body);
+      await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+        action: 'branch.deleted', summary: `deleted the branch ${name} (${outcome.moved} ${outcome.moved === 1 ? 'record' : 'records'} moved)`, targetType: 'branch', targetId: outcome.deleted,
+      });
+      return res.json(outcome);
     }
     const revision = workspace.branchRevision || 0;
     if (
@@ -96,6 +102,11 @@ export default async function handler(
         409,
         'The branch structure changed. Reload and try again.'
       );
+    await recordAudit(workspace, { id: user.id, name: member.name || user.name }, {
+      action: req.method === 'POST' ? 'branch.created' : 'branch.changed',
+      summary: req.method === 'POST' ? `created the branch ${branch.name}` : `renamed or moved the branch ${branch.name}`,
+      targetType: 'branch', targetId: branch.id, branchId: branch.id,
+    });
     return res
       .status(req.method === 'POST' ? 201 : 200)
       .json({ branch, branchRevision: revision + 1 });

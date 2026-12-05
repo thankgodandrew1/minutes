@@ -1,3 +1,5 @@
+import { apiProvider } from './emailApi';
+
 export function appOrigin() {
   return new URL(process.env.APP_BASE_URL || 'http://localhost:3000').origin;
 }
@@ -12,6 +14,8 @@ export function emailConfigured() {
         new URL(appOrigin()).hostname
       )
     );
+  // HTTPS email APIs work where SMTP ports are blocked (for example Render's free tier).
+  if (emailMode() === 'api') return !!apiProvider() && !!process.env.EMAIL_API_KEY && !!process.env.EMAIL_FROM;
   return !!process.env.SMTP_HOST && !!process.env.EMAIL_FROM;
 }
 export function authConfigured() {
