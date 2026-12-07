@@ -12,13 +12,14 @@ import {
   assignableRoles,
   hasPresetPermission,
 } from '../src/lib/minutes/roles.ts';
-import { canAct, canEdit, canRead, onHeadquartersList, recordForReader, reviewedAtHeadquarters } from '../src/lib/minutes/permissions.ts';
+import { canAct, canEdit, canRead, canSetVisibility, headquartersDecides, onHeadquartersList, recordForReader, reviewedAtHeadquarters, spaceHasAdmin } from '../src/lib/minutes/permissions.ts';
 import {
   rejectCustomGrants,
   validateAssignment,
   MembershipError,
 } from '../src/lib/minutes/members.ts';
 import { emptyContent } from '../src/lib/minutes/types.ts';
+import { canSign } from '../src/lib/minutes/collaboration.ts';
 
 const owner = { userId: 'owner', role: 'owner', branchIds: [] };
 const head = { userId: 'head', role: 'head_admin', branchIds: [] };
@@ -45,9 +46,9 @@ const draft = () => ({
   createdAt: '',
   updatedAt: '',
 });
-const change = (record, actor, action, input) => ({
+const change = (record, actor, action, input, context) => ({
   ...record,
-  ...workflowChanges(record, actor, action, input),
+  ...workflowChanges(record, actor, action, input, context),
 });
 const fails = (fn, status) =>
   assert.throws(
@@ -68,11 +69,10 @@ test('exactly five fixed role presets are defined, with no unknown-role privileg
     assert.equal(hasPresetPermission(role, 'workspace_oversight'), false);
 });
 test('preset capabilities constrain approval and editing independently', () => {
-  // Submitted to the branch's own administrators (the default).
+  // Submitted to the branch's own administrators (the default): only they decide.
   const pending = { ...draft(), approval: 'pending', reviewBy: 'space' };
-  for (const actor of [owner, head, admin])
-    assert.equal(canAct(pending, actor, 'approve'), true);
-  for (const actor of [secretary, member])
+  assert.equal(canAct(pending, admin, 'approve'), true);
+  for (const actor of [owner, head, secretary, member])
     assert.equal(canAct(pending, actor, 'approve'), false);
   // Sent to headquarters: the branch admin no longer decides.
   const toHeadquarters = { ...pending, reviewBy: 'headquarters' };
@@ -354,4 +354,98 @@ test('subspace administrators review and publish their subspace records', () => 
   const approved = change(pending, subAdmin, 'approve');
   assert.equal(canAct(approved, subAdmin, 'publish'), true);
   assert.equal(canAct(approved, writer, 'publish'), false);
+});
+
+test("headquarters reads a branch's own records but does not approve, publish, unpublish or archive them", () => {
+  const pending = { ...draft(), approval: 'pending', reviewBy: 'space' };
+  const approved = { ...pending, approval: 'approved' };
+  const published = { ...approved, publication: 'published' };
+  for (const actor of [owner, head]) {
+    assert.equal(canRead(published, actor), true);
+    assert.equal(canAct(pending, actor, 'approve'), false);
+    assert.equal(canAct(pending, actor, 'request_changes'), false);
+    assert.equal(canAct(approved, actor, 'publish'), false);
+    assert.equal(canAct(published, actor, 'unpublish'), false);
+    assert.equal(canAct(published, actor, 'archive'), false);
+    assert.equal(canAct(published, actor, 'set_visibility'), false);
+    assert.equal(canSetVisibility(published, actor, 'workspace'), false);
+    fails(() => workflowChanges(pending, actor, 'approve'), 403);
+    fails(() => workflowChanges(approved, actor, 'publish'), 403);
+    fails(() => workflowChanges(published, actor, 'unpublish'), 403);
+  }
+  // The branch's administrator runs the whole lifecycle within the branch.
+  assert.equal(canAct(pending, admin, 'approve'), true);
+  assert.equal(canAct(approved, admin, 'publish'), true);
+  assert.equal(canAct(published, admin, 'unpublish'), true);
+  assert.equal(canAct(published, admin, 'archive'), true);
+  assert.equal(canSetVisibility(published, admin, 'workspace'), false);
+  for (const actor of [secretary, member]) {
+    assert.equal(canAct(published, actor, 'unpublish'), false);
+    assert.equal(canAct(published, actor, 'archive'), false);
+  }
+});
+test('records sent to headquarters, and records from before routing, stay with headquarters', () => {
+  for (const routing of ['headquarters', undefined]) {
+    const pending = { ...draft(), approval: 'pending', ...(routing ? { reviewBy: routing } : {}) };
+    const published = { ...pending, approval: 'approved', publication: 'published', visibility: 'workspace' };
+    assert.equal(headquartersDecides(pending), true);
+    assert.equal(canAct(pending, head, 'approve'), true);
+    assert.equal(canAct({ ...pending, approval: 'approved' }, owner, 'publish'), true);
+    assert.equal(canAct(published, owner, 'unpublish'), true);
+    assert.equal(canAct(published, head, 'archive'), true);
+    assert.equal(canSetVisibility({ ...published, publication: 'draft' }, owner, 'public'), true);
+    assert.equal(canAct(pending, admin, 'approve'), false);
+    assert.equal(canAct(published, admin, 'archive'), false);
+  }
+  // Once headquarters approves, the branch may still publish it within the branch, and take that back.
+  const sent = { ...draft(), reviewBy: 'headquarters', approval: 'approved', visibility: 'branch' };
+  assert.equal(canAct(sent, admin, 'publish'), true);
+  assert.equal(canAct({ ...sent, publication: 'published' }, admin, 'unpublish'), true);
+});
+test('a branch with no administrator of its own is run by headquarters', () => {
+  const workspace = { members: [owner, head, secretary, member] };
+  const pending = { ...draft(), approval: 'pending', reviewBy: 'space' };
+  assert.equal(spaceHasAdmin(workspace, pending), false);
+  assert.equal(spaceHasAdmin({ members: [...workspace.members, admin] }, pending), true);
+  // Headquarters staff do not count as the branch's own administrators.
+  assert.equal(spaceHasAdmin({ members: [{ ...head, branchGrants: [{ branchId: 'lagos', access: 'admin' }] }] }, pending), false);
+  const context = { spaceHasAdmin: false };
+  assert.equal(canAct(pending, head, 'approve', context), true);
+  const approved = change(pending, head, 'approve', {}, context);
+  assert.equal(canAct(approved, owner, 'publish', context), true);
+  assert.equal(canAct({ ...approved, publication: 'published' }, owner, 'unpublish', context), true);
+  // The context is the server's own reading of the workspace; a request body cannot supply it.
+  fails(() => workflowChanges(pending, head, 'approve', { spaceHasAdmin: false }), 403);
+  // When an administrator is appointed, the branch takes its records back, and can take down
+  // anything of its own that headquarters published meanwhile, whatever the audience.
+  assert.equal(canAct(pending, head, 'approve', { spaceHasAdmin: true }), false);
+  const widened = { ...approved, publication: 'published', visibility: 'workspace' };
+  assert.equal(canAct(widened, admin, 'unpublish'), true);
+  assert.equal(canAct(widened, admin, 'publish'), false);
+  assert.equal(canAct(widened, owner, 'unpublish'), false);
+});
+test('subspace records follow the same routing in family groups', () => {
+  const subAdmin = { userId: 'sa', role: 'member', branchIds: [], subspaceGrants: [{ subspaceId: 'reunion', access: 'admin' }] };
+  const record = { ...draft(), branchId: null, subspaceId: 'reunion', authorId: 'sa', visibility: 'subspace', reviewBy: 'space' };
+  const published = { ...record, approval: 'approved', publication: 'published' };
+  assert.equal(canAct({ ...record, approval: 'pending' }, owner, 'approve'), false);
+  assert.equal(canAct(published, owner, 'unpublish'), false);
+  assert.equal(canAct(published, owner, 'archive'), false);
+  assert.equal(canAct(published, subAdmin, 'unpublish'), true);
+  assert.equal(canAct(published, subAdmin, 'archive'), true);
+  // Group administrators may still set the audience of a subspace draft they can edit, within the subspace.
+  assert.equal(canSetVisibility(record, owner, 'subspace'), true);
+  assert.equal(canSetVisibility(record, owner, 'workspace'), false);
+  assert.equal(canSetVisibility(record, owner, 'private'), false);
+});
+test("a branch's own approved minutes are signed by its writers, not by headquarters", () => {
+  const org = { kind: 'organization' };
+  const approved = { ...draft(), approval: 'approved', reviewBy: 'space', history: [{ action: 'approve', at: '2026-11-20T09:00:00Z' }] };
+  assert.equal(canSign(approved, secretary, org), true);
+  assert.equal(canSign(approved, admin, org), true);
+  assert.equal(canSign(approved, member, org), false);
+  assert.equal(canSign(approved, owner, org), false);
+  assert.equal(canSign(approved, head, org), false);
+  assert.equal(canSign({ ...approved, reviewBy: 'headquarters' }, head, org), true);
+  assert.equal(canSign({ ...approved, branchId: null }, owner, org), true);
 });

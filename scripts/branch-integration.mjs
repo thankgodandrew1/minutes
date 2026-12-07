@@ -364,7 +364,7 @@ try {
     'published child minutes reach exact child members but not parent administrators'
   );
   let approvedParent = await act(parentRecord, 'submit', parentAdmin);
-  approvedParent = await act(approvedParent, 'approve', owner);
+  approvedParent = await act(approvedParent, 'approve', parentAdmin);
   for (const visibility of ['workspace', 'public'])
     assert.equal(
       (

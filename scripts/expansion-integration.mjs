@@ -145,9 +145,13 @@ try {
   const submitted = await request('/api/minutes/records', { actor: viewer, method: 'PATCH', body: {
     workspaceId: org.id, id: branchRecord.data.record.id, revision: 1, action: 'submit' } });
   assert.equal(submitted.status, 200, submitted.data?.error);
+  // The branch has its own administrator, so the branch decides; headquarters reads but does not approve.
   assert.equal((await request('/api/minutes/records', { actor: owner, method: 'PATCH', body: {
+    workspaceId: org.id, id: branchRecord.data.record.id, revision: submitted.data.record.revision, action: 'approve' } })).status, 403);
+  assert.equal((await request(`/api/minutes/records?workspaceId=${org.id}&id=${branchRecord.data.record.id}`, { actor: owner })).status, 200);
+  assert.equal((await request('/api/minutes/records', { actor: viewer, method: 'PATCH', body: {
     workspaceId: org.id, id: branchRecord.data.record.id, revision: submitted.data.record.revision, action: 'approve' } })).status, 200);
-  pass('headquarters reads and reviews branch records without editing branch content');
+  pass('headquarters reads branch records but neither edits nor approves them; the branch administrator decides');
 } finally {
   if (workspaceIds.length) {
     const filter = { workspaceId: { $in: workspaceIds } };

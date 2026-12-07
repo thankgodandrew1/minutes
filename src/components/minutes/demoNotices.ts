@@ -1,6 +1,6 @@
 import type { AgendaItem, ReviewComment } from '@/lib/minutes/collaboration';
 import type { MinutesNotice, NoticeKind } from '@/lib/minutes/notices';
-import { canAct, membership } from '@/lib/minutes/permissions';
+import { canAct, membership, spaceHasAdmin } from '@/lib/minutes/permissions';
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
 
 const RECENT_MS = 30 * 86400000;
@@ -41,7 +41,7 @@ export function demoNotices({
         if (event.action === 'approve') add(workspace, 'approved', event.at, event.actorId, event.by, record.title, record.id);
         if (event.action === 'publish') add(workspace, 'published', event.at, event.actorId, event.by, record.title, record.id);
       }
-    if (record.approval === 'pending' && canAct(record, me, 'approve')) {
+    if (record.approval === 'pending' && canAct(record, me, 'approve', { spaceHasAdmin: spaceHasAdmin(workspace, record) })) {
       const submitted = [...events].reverse().find((event) => event.action === 'submit');
       add(workspace, 'submitted', submitted?.at || record.updatedAt, submitted?.actorId || record.authorId, submitted?.by || record.authorName, record.title, record.id);
     }

@@ -195,7 +195,7 @@ try {
   pass(
     'a writer can prepare restricted drafts, while member writing and injected state fields are denied'
   );
-  await act('submit', secretary);
+  await act('submit', secretary, { reviewBy: 'headquarters' });
   assert.deepEqual(state(record), {
     approval: 'pending',
     publication: 'draft',
@@ -232,7 +232,7 @@ try {
     },
   });
   assert.equal(record.approval, 'changes_requested');
-  await act('submit', secretary);
+  await act('submit', secretary, { reviewBy: 'headquarters' });
   assert.equal(record.reviewNote, '');
   pass(
     'review feedback is preserved in history and corrected content must be resubmitted'
@@ -360,7 +360,7 @@ try {
   let branchRecord = own.data.record;
   for (const [action, actor] of [
     ['submit', admin],
-    ['approve', owner],
+    ['approve', admin],
   ]) {
     const result = await patch(branchRecord, action, actor);
     assert.equal(result.status, 200);
@@ -399,7 +399,7 @@ try {
     },
   });
   assert.equal(pending.status, 201);
-  let reviewed = (await patch(pending.data.record, 'submit', admin)).data
+  let reviewed = (await patch(pending.data.record, 'submit', admin, { reviewBy: 'headquarters' })).data
     .record;
   const hqApproval = await patch(reviewed, 'approve', secretary);
   assert.equal(hqApproval.status, 200);

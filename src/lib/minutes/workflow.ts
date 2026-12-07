@@ -1,4 +1,4 @@
-import { canAct, canSetVisibility } from './permissions';
+import { canAct, canSetVisibility, type RecordContext } from './permissions';
 import { parseContent, stringField } from './validation';
 import { RECORD_ACTIONS, VISIBILITIES } from './states';
 import { contentOf } from './types';
@@ -48,14 +48,16 @@ export function workflowChanges(
   record: MinutesRecord,
   member: Member,
   action: unknown,
-  input: { content?: unknown; visibility?: unknown; note?: unknown; reviewBy?: unknown } = {}
+  input: { content?: unknown; visibility?: unknown; note?: unknown; reviewBy?: unknown } = {},
+  /** Worked out from the workspace by the caller; never read from the request. */
+  context?: RecordContext
 ): Partial<MinutesRecord> {
   if (
     typeof action !== 'string' ||
     !(RECORD_ACTIONS as readonly string[]).includes(action)
   )
     throw new WorkflowError(400, 'Unknown record action.');
-  if (!canAct(record, member, action as RecordAction))
+  if (!canAct(record, member, action as RecordAction, context))
     throw new WorkflowError(
       403,
       'Your role or the current record state does not allow this action.'
@@ -85,7 +87,7 @@ export function workflowChanges(
       };
     case 'set_visibility': {
       const visibility = parseVisibility(input.visibility, record.branchId, record.subspaceId);
-      if (!canSetVisibility(record, member, visibility))
+      if (!canSetVisibility(record, member, visibility, context))
         throw new WorkflowError(
           403,
           'Only authorized administrators can widen the audience.'
@@ -100,7 +102,7 @@ export function workflowChanges(
         input.visibility !== record.visibility
       ) {
         const proposed = parseVisibility(input.visibility, record.branchId, record.subspaceId);
-        if (!canSetVisibility(record, member, proposed))
+        if (!canSetVisibility(record, member, proposed, context))
           throw new WorkflowError(
             403,
             'Only headquarters can widen publication.'

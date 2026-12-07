@@ -67,6 +67,27 @@ export function spaceAdmin(record: Pick<MinutesRecord, 'branchId' | 'subspaceId'
     ? subspaceAccess(member, record.subspaceId) === 'admin'
     : !!record.branchId && branchAccess(member, record.branchId) === 'admin';
 }
+/** Facts about the record's space that the record alone cannot tell. Worked out from the workspace, never taken from a request. */
+export interface RecordContext {
+  /** False when the record's branch or subspace has no administrator of its own. */
+  spaceHasAdmin?: boolean;
+}
+/** Whether anyone outside headquarters administers the record's branch or subspace. */
+export function spaceHasAdmin(workspace: Pick<Workspace, 'members'>, record: Pick<MinutesRecord, 'branchId' | 'subspaceId'>) {
+  return workspace.members.some((person) => !isHeadquarters(person) && spaceAdmin(record, person));
+}
+/**
+ * Whether headquarters runs this record's review, publishing and archiving: its own records, anything sent to it,
+ * records from before routing, and records of a space with no administrator to decide. Everything else belongs to the
+ * branch or subspace, and headquarters only reads it.
+ */
+export function headquartersDecides(record: Pick<MinutesRecord, 'branchId' | 'subspaceId' | 'reviewBy'>, context?: RecordContext) {
+  return reviewedAtHeadquarters(record) || context?.spaceHasAdmin === false;
+}
+/** A space administrator publishing within their own branch or subspace. */
+function publishesInSpace(record: MinutesRecord, member: Member) {
+  return spaceAdmin(record, member) && record.visibility === (record.subspaceId ? 'subspace' : 'branch');
+}
 /**
  * Whether a record belongs on headquarters' own lists: headquarters business, anything sent to
  * headquarters, and what a space published to the whole workspace. A branch's internal records
@@ -187,12 +208,19 @@ export function readableRecordsFilter(workspaceId: string, member: Member) {
     ],
   };
 }
+/**
+ * Review, publishing and archiving follow the record's routing. A branch's (or subspace's) own records are approved,
+ * published, unpublished and archived by that space's administrators; headquarters reads them but does not decide.
+ * Headquarters decides on its own records, on what is sent to it, and in spaces that have no administrator.
+ */
 export function canAct(
   record: MinutesRecord,
   member: Member,
-  action: RecordAction
+  action: RecordAction,
+  context?: RecordContext
 ) {
   if (!canRead(record, member)) return false;
+  const atHeadquarters = headquartersDecides(record, context);
   switch (action) {
     case 'save':
       return canEdit(record, member);
@@ -201,32 +229,30 @@ export function canAct(
     case 'approve':
     case 'request_changes':
       if (record.approval !== 'pending' || record.publication !== 'draft') return false;
-      // Headquarters keeps oversight of every record; a space's administrators review what stays in their space.
-      return hasPresetPermission(member.role, 'review_record') || (!reviewedAtHeadquarters(record) && spaceAdmin(record, member));
+      return atHeadquarters ? hasPresetPermission(member.role, 'review_record') : spaceAdmin(record, member);
     case 'publish':
       return (
         record.approval === 'approved' &&
         record.publication === 'draft' &&
-        (hasPresetPermission(member.role, 'publish_workspace') ||
-          (branchAccess(member, record.branchId) === 'admin' &&
-            record.visibility === 'branch' &&
-            !!record.branchId) ||
-          (!!record.subspaceId && subspaceAccess(member, record.subspaceId) === 'admin' && record.visibility === 'subspace'))
+        ((atHeadquarters && hasPresetPermission(member.role, 'publish_workspace')) || publishesInSpace(record, member))
+      );
+    case 'unpublish':
+      // Taking a record down only narrows who can read it, so a space's administrators may do it whatever its audience.
+      return (
+        record.publication === 'published' &&
+        (atHeadquarters
+          ? hasPresetPermission(member.role, 'publish_workspace') || publishesInSpace(record, member)
+          : spaceAdmin(record, member))
       );
     case 'archive':
       return (
-        hasPresetPermission(member.role, 'archive_record') &&
-        record.publication !== 'archived'
-      );
-    case 'unpublish':
-      return (
-        hasPresetPermission(member.role, 'publish_workspace') &&
-        record.publication === 'published'
+        record.publication !== 'archived' &&
+        (atHeadquarters ? hasPresetPermission(member.role, 'archive_record') : spaceAdmin(record, member))
       );
     case 'set_visibility':
       return (
         record.publication !== 'archived' &&
-        (isHeadquarters(member) ||
+        ((isHeadquarters(member) && atHeadquarters) ||
           (branchAccess(member, record.branchId) === 'admin' &&
             hasExactBranch(member, record.branchId)) ||
           canEdit(record, member))
@@ -236,14 +262,23 @@ export function canAct(
 export function canSetVisibility(
   record: MinutesRecord,
   member: Member,
-  visibility: MinutesRecord['visibility']
+  visibility: MinutesRecord['visibility'],
+  context?: RecordContext
 ) {
   if (
-    !canAct(record, member, 'set_visibility') ||
+    !canAct(record, member, 'set_visibility', context) ||
     (visibility === 'branch' && !record.branchId)
   )
     return false;
-  if (isHeadquarters(member)) return true;
+  if (isHeadquarters(member)) {
+    if (headquartersDecides(record, context)) return true;
+    // A space's own record: headquarters only sets the audience of a draft it may edit, and only within that space.
+    return (
+      canEdit(record, member) &&
+      (record.subspaceId ? ['private', 'subspace'] : ['private', 'branch']).includes(visibility) &&
+      (visibility !== 'private' || record.authorId === member.userId)
+    );
+  }
   if (record.subspaceId)
     return ['private', 'subspace'].includes(visibility) &&
       (visibility === 'subspace' || record.authorId === member.userId) &&

@@ -1,4 +1,4 @@
-import { branchAccess, canCreate, canRead, canReadHistory, isHeadquarters, subspaceAccess } from './permissions';
+import { branchAccess, canCreate, canRead, canReadHistory, headquartersDecides, isHeadquarters, subspaceAccess } from './permissions';
 import { inVotingSpace } from './resolutions';
 import { hasPresetPermission } from './roles';
 import type { Member, MinutesRecord, Workspace } from './types';
@@ -92,10 +92,13 @@ export interface Signoff {
 }
 export const latestApprovalAt = (record: Pick<MinutesRecord, 'history'>) =>
   [...(record.history || [])].reverse().find((event) => event.action === 'approve')?.at || null;
-/** Writers of the record's space (or headquarters, or its author) confirm approved minutes. */
+/** Writers of the record's space, its author, or headquarters for the records it runs confirm approved minutes. */
 export function canSign(record: MinutesRecord, member: Member | undefined, workspace: Pick<Workspace, 'kind'>) {
   if (!member || workspace.kind === 'personal' || record.approval !== 'approved' || !latestApprovalAt(record) || !canRead(record, member)) return false;
-  return isHeadquarters(member) || record.authorId === member.userId || canCreate(member, record.branchId, record.subspaceId || null);
+  if (record.authorId === member.userId) return true;
+  // Headquarters signs what it runs; a branch's or subspace's own minutes are signed by that space's writers.
+  if (isHeadquarters(member)) return headquartersDecides(record);
+  return canCreate(member, record.branchId, record.subspaceId || null);
 }
 export function checkSignoff(existing: Pick<Signoff, 'role' | 'userId'>[], role: unknown, userId: string): SignoffRole {
   if (!(SIGNOFF_ROLES as readonly unknown[]).includes(role)) throw new CollaborationError(400, 'Sign as chairperson or secretary.');

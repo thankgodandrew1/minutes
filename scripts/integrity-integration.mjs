@@ -296,9 +296,9 @@ try {
       'branch',
       content('Approved, not published'),
       [
-        [owner, 'set_visibility', { visibility: 'workspace' }],
-        [secretary, 'submit'],
+        [secretary, 'submit', { reviewBy: 'headquarters' }],
         [head, 'approve'],
+        [owner, 'set_visibility', { visibility: 'workspace' }],
       ]
     ),
     publishedBranchA: await create(
@@ -308,7 +308,7 @@ try {
       content('Published to branch A', { decisions: 'Branch A decision' }),
       [
         [secretary, 'submit'],
-        [owner, 'approve'],
+        [admin, 'approve'],
         [admin, 'publish'],
       ]
     ),
@@ -380,7 +380,7 @@ try {
       'private',
       content('Published privately'),
       [
-        [secretary, 'submit'],
+        [secretary, 'submit', { reviewBy: 'headquarters' }],
         [owner, 'approve'],
         [owner, 'publish'],
       ]
@@ -454,7 +454,7 @@ try {
       403,
       actor.name
     );
-  locked = await step(owner, locked, 'unpublish');
+  locked = await step(admin, locked, 'unpublish');
   for (const actor of [owner, secretary])
     assert.equal(
       (
@@ -501,7 +501,7 @@ try {
     'simultaneous saves at one revision: exactly one succeeds and the other receives 409 without overwriting'
   );
   const stale = winner;
-  draft = await step(secretary, winner, 'submit');
+  draft = await step(secretary, winner, 'submit', { reviewBy: 'headquarters' });
   assert.equal(
     (await patch(secretary, stale, 'save', { content: content('Late edit') }))
       .status,

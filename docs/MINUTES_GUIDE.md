@@ -60,8 +60,8 @@ Everyone sees only their own branches or subspaces and the people in them. A Lag
 | Role | What they can do |
 | --- | --- |
 | **Owner** | Everything, including appointing headquarters administrators. Created with the workspace. |
-| **Headquarters admin** (group administrator in a group) | Oversee the whole workspace: review headquarters records and anything a branch sends to headquarters, publish, archive, manage branches and members. Cannot edit a branch's content. |
-| **Branch admin** (subspace admin in a group) | Run their own branch: review, approve and publish its records, manage drafts, invite people to the branch. |
+| **Headquarters admin** (group administrator in a group) | Oversee the whole workspace: review, publish and archive headquarters records and anything a branch sends to headquarters, and manage branches and members. Can read a branch's own records but cannot edit, approve, publish, unpublish or archive them. |
+| **Branch admin** (subspace admin in a group) | Run their own branch: review, approve, publish, unpublish and archive its records, manage drafts, invite people to the branch. |
 | **Secretary** | Write and edit their own drafts in their branches, then submit them for review. |
 | **Member** | Read records published to them, tick off tasks assigned to them, vote, and like memories and quotes. |
 
@@ -90,7 +90,7 @@ The usual path:
 
 1. A secretary **saves a draft**. It is restricted from the start.
 2. They **submit it for review**.
-3. A reviewer **approves** it or **requests changes**, which always requires written feedback. A branch's own records are reviewed by its branch admin; headquarters reviews headquarters records and anything a branch chose to **send to headquarters** (see 4.6).
+3. A reviewer **approves** it or **requests changes**, which always requires written feedback. A branch's own records are reviewed by its branch admin; headquarters reviews headquarters records and anything a branch chose to **send to headquarters** (see 4.6). Whoever reviews a record also publishes, unpublishes and archives it.
 4. Someone allowed to publish chooses the **audience** and **publishes** it.
 5. Later it can be **unpublished** or **archived**. Nothing is deleted.
 
@@ -187,11 +187,11 @@ Choose **Record an event** (or switch the form to **Event or historical record**
 
 ### 4.6 Review, approve and publish
 
-- **Author:** open your draft and click **Submit for review**. In a branch, the branch admin reviews it. Tick **Send to headquarters for review** when headquarters asked for the record (for example, a meeting headquarters called); headquarters records always go to headquarters.
+- **Author:** open your draft and click **Submit for review**. In a branch, the branch admin reviews it. Tick **Send to headquarters for review** when headquarters asked for the record (for example, a meeting headquarters called); headquarters records always go to headquarters. A branch with no branch admin yet has its records reviewed by headquarters until one is appointed.
 - **Reviewer:** open the record from **Approvals**, read it, then **Approve** it or **Request changes** with a note. The author is told in **Notifications** and by email, and sees the note in **My drafts**.
 - **Review comments:** while a record is in review, writers and reviewers can leave comments on it and reply. Comments are working notes, not part of the record, and can be resolved.
-- **Publisher:** choose the audience with **Save audience**, then **Publish record**. Headquarters can publish to a branch, the whole workspace or the public. Branch admins publish their branch's records to the branch.
-- **Sign-off:** once approved, the chairperson and secretary can each sign the record. Signatures show on the printed copy and on its verification page.
+- **Publisher:** choose the audience with **Save audience**, then **Publish record**. Headquarters publishes its own records and those sent to it, to a branch, the whole workspace or the public. Branch admins publish, unpublish and archive their branch's records within the branch. Headquarters can read a branch's records but does not publish, unpublish or archive them; to reach the whole workspace, a branch sends the record to headquarters.
+- **Sign-off:** once approved, the chairperson and secretary can each sign the record. A branch's own minutes are signed by the branch's writers; headquarters signs only its own records and those sent to it. Signatures show on the printed copy and on its verification page.
 - **Headquarters list:** headquarters' record lists show headquarters records, records sent to headquarters and records published to the whole workspace. To see everything a branch keeps, choose that branch in the list's space filter.
 - A **public** record gets a page at `/public/<id>` that anyone with the link can read. It shows content only, never internal history, and disappears the moment the record is unpublished.
 

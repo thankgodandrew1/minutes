@@ -156,11 +156,12 @@ import {
   canRead,
   canSetVisibility,
   branchAccess,
+  headquartersDecides,
   isHeadquarters,
   membership,
   onHeadquartersList,
   reviewedAtHeadquarters,
-  spaceAdmin,
+  spaceHasAdmin,
   subspaceAccess,
 } from '@/lib/minutes/permissions';
 import {
@@ -577,19 +578,20 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   const spacesExist = workspace?.kind === 'organization' ? workspace.branches.length > 0 : workspace?.kind === 'group' ? (workspace.subspaces || []).length > 0 : false;
   // Headquarters starts on its own records; a branch's internal records appear when headquarters opens that branch.
   const lensDefault = memberHQ && spacesExist ? 'main' : 'all';
-  const spaceHasAdmin = (record: MinutesRecord) =>
-    !!fullWorkspace?.members.some((person) => !isHeadquarters(person) && spaceAdmin(record, person));
+  const hasLocalAdmin = (record: MinutesRecord) => !!fullWorkspace && spaceHasAdmin(fullWorkspace, record);
+  // The same routing fact the server works out, so the buttons offered match what the server allows.
+  const recordContext = (record: MinutesRecord) => ({ spaceHasAdmin: hasLocalAdmin(record) });
   const inLens = (r: MinutesRecord) =>
     branchFilter === 'all'
       ? true
       : branchFilter === 'main'
-        ? onHeadquartersList(r) || (r.approval === 'pending' && !spaceHasAdmin(r))
+        ? onHeadquartersList(r) || (r.approval === 'pending' && !hasLocalAdmin(r))
         : r.branchId === branchFilter || r.subspaceId === branchFilter;
   const lensed = scoped.filter(inLens);
   const active = lensed.filter((r) => r.publication !== 'archived');
   const pending = active.filter((r) => r.approval === 'pending');
   // What this person can decide on, in the place they are looking at.
-  const toReview = member ? pending.filter((r) => canAct(r, member, 'approve')) : [];
+  const toReview = member ? pending.filter((r) => canAct(r, member, 'approve', recordContext(r))) : [];
   const selected = records.find((r) => r.id === selectedId);
   useEffect(() => {
     setCorrectionLinks(null);
@@ -675,7 +677,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       return { eyebrow: 'NEEDS YOUR ATTENTION', title: toReview.length ? 'A decision starts here.' : 'All caught up.',
         text: toReview.length ? `${toReview.length} ${toReview.length === 1 ? 'record is' : 'records are'} waiting for your review.` : 'No records are waiting for review.',
         items: toReview, link: { label: 'View review queue', view: 'approvals' } };
-    const publishable = active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish'));
+    const publishable = active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish', recordContext(r)));
     if (publishable.length)
       return { eyebrow: 'READY TO PUBLISH', title: 'Approved and waiting for you.',
         text: `${publishable.length} approved ${publishable.length === 1 ? 'record is' : 'records are'} ready to publish.`,
@@ -1609,7 +1611,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       let record: MinutesRecord;
       const now = new Date().toISOString();
       if (editing && selected) {
-        if (!canAct(selected, member, 'save'))
+        if (!canAct(selected, member, 'save', recordContext(selected)))
           throw new Error('This record can no longer be edited.');
         const saved = demo ? null : await saveDraftRequest('PATCH', {
           workspaceId, id: selected.id, action: 'save', content, revision: selected.revision,
@@ -1697,7 +1699,8 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   /** Who a submission goes to, in words. */
   function reviewerFor(record: MinutesRecord, toHeadquarters: boolean) {
     const top = workspace?.kind === 'group' ? 'the group administrators' : 'headquarters';
-    if ((!record.branchId && !record.subspaceId) || toHeadquarters) return top;
+    // A branch or subspace without an administrator of its own is reviewed by headquarters.
+    if ((!record.branchId && !record.subspaceId) || toHeadquarters || !hasLocalAdmin(record)) return top;
     const place = record.subspaceId ? subspaceLabel(record.subspaceId) : `the ${branchLabel(record.branchId!)} branch`;
     return `the administrators of ${place}`;
   }
@@ -1731,7 +1734,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
   }
   /** One workflow step, through the API or, in the demo, with the same rules applied locally. */
   async function applyAction(record: MinutesRecord, action: RecordAction): Promise<MinutesRecord> {
-    if (!member || !canAct(record, member, action))
+    if (!member || !canAct(record, member, action, recordContext(record)))
       throw new Error('You cannot perform this action.');
     if (!demo)
       return (
@@ -1750,7 +1753,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       visibility: action === 'set_visibility' ? publishVisibility : undefined,
       note: reviewFeedback,
       reviewBy: sendToHeadquarters ? 'headquarters' : 'space',
-    });
+    }, recordContext(record));
     const next: MinutesRecord = {
       ...record,
       ...changes,
@@ -1773,7 +1776,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
       setReviewFeedback('');
       setNotice(
         action === 'submit'
-          ? `Sent to ${reviewedAtHeadquarters(record) ? (workspace?.kind === 'group' ? 'the group administrators' : 'headquarters') : reviewerFor(record, false)} for review.`
+          ? `Sent to ${reviewerFor(record, reviewedAtHeadquarters(record))} for review.`
           : action === 'publish'
             ? `Published · ${audienceLabel(record.visibility)}`
             : action === 'set_visibility'
@@ -2785,7 +2788,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         demoVotes={demo ? demoVotes : undefined}
                         demoMemories={demo ? demoMemories : undefined}
                         pendingReview={isReviewer ? toReview.length : 0}
-                        publishable={personal || !member ? 0 : active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish')).length}
+                        publishable={personal || !member ? 0 : active.filter((r) => r.approval === 'approved' && r.publication === 'draft' && canAct(r, member, 'publish', recordContext(r))).length}
                         onNavigate={(to) => navigate(to)}
                         onOpenRecord={openRecord}
                       />
@@ -2862,7 +2865,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                                     .map((r) => r.date)
                                     .sort()
                                     .pop();
-                                  const waiting = member && isReviewer ? here.filter((r) => r.approval === 'pending' && canAct(r, member, 'approve')).length : 0;
+                                  const waiting = member && isReviewer ? here.filter((r) => r.approval === 'pending' && canAct(r, member, 'approve', recordContext(r))).length : 0;
                                   return (
                                     <small>
                                       {here.length} {here.length === 1 ? 'record' : 'records'}
@@ -3997,11 +4000,11 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 onUpload={(files, share, caption) => uploadFiles(selected, files, share, caption)}
               />
               {member &&
-                canAct(selected, member, 'set_visibility') &&
+                canAct(selected, member, 'set_visibility', recordContext(selected)) &&
                 VISIBILITIES.some(
                   (visibility) =>
                     visibility !== selected.visibility &&
-                    canSetVisibility(selected, member, visibility) &&
+                    canSetVisibility(selected, member, visibility, recordContext(selected)) &&
                     (!personal || ['private', 'public'].includes(visibility))
                 ) && (
                   <section className="mn-audience-control">
@@ -4014,7 +4017,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                         }
                       >
                         {VISIBILITIES.filter((visibility) =>
-                          canSetVisibility(selected, member, visibility) &&
+                          canSetVisibility(selected, member, visibility, recordContext(selected)) &&
                           (!personal || ['private', 'public'].includes(visibility))
                         ).map((visibility) => (
                           <option key={visibility} value={visibility}>
@@ -4039,7 +4042,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     </p>
                   </section>
                 )}
-              {!personal && member && canAct(selected, member, 'request_changes') && (
+              {!personal && member && canAct(selected, member, 'request_changes', recordContext(selected)) && (
                 <label className="mn-review-input">
                   Feedback for the author
                   <textarea
@@ -4177,6 +4180,15 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                 >
                   Print / PDF
                 </button>
+                {member && !personal && isHeadquarters(member) && (selected.branchId || selected.subspaceId) &&
+                  !headquartersDecides(selected, recordContext(selected)) && (
+                  <p className="mn-record-owner-note">
+                    {(() => {
+                      const runBy = reviewerFor(selected, false);
+                      return `Reviewed and published by ${runBy}. ${workspace?.kind === 'group' ? 'Group administrators' : 'Headquarters'} can read and comment.`;
+                    })()}
+                  </p>
+                )}
                 {member && canEdit(selected, member) && (
                   <button
                     className="mn-button mn-secondary"
@@ -4191,16 +4203,25 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     Edit draft
                   </button>
                 )}
-                {member && !personal && canAct(selected, member, 'submit') && (selected.branchId || selected.subspaceId) && (
+                {member && !personal && canAct(selected, member, 'submit', recordContext(selected)) && (selected.branchId || selected.subspaceId) && (
                   <label className="mn-send-hq">
-                    <input type="checkbox" checked={sendToHeadquarters} onChange={(e) => setSendToHeadquarters(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={sendToHeadquarters || !hasLocalAdmin(selected)}
+                      disabled={!hasLocalAdmin(selected)}
+                      onChange={(e) => setSendToHeadquarters(e.target.checked)}
+                    />
                     <span>
                       Send to {workspace?.kind === 'group' ? 'the group administrators' : 'headquarters'}
-                      <small>For minutes {workspace?.kind === 'group' ? 'they' : 'headquarters'} asked for. Otherwise this {workspace?.kind === 'group' ? 'space' : 'branch'}’s administrators review it.</small>
+                      <small>
+                        {hasLocalAdmin(selected)
+                          ? `For minutes ${workspace?.kind === 'group' ? 'they' : 'headquarters'} asked for. Otherwise this ${workspace?.kind === 'group' ? 'space' : 'branch'}’s administrators review and publish it.`
+                          : `This ${workspace?.kind === 'group' ? 'space' : 'branch'} has no administrator yet, so ${workspace?.kind === 'group' ? 'the group administrators review' : 'headquarters reviews'} it.`}
+                      </small>
                     </span>
                   </label>
                 )}
-                {member && canAct(selected, member, 'submit') && (
+                {member && canAct(selected, member, 'submit', recordContext(selected)) && (
                   <button
                     className="mn-button mn-primary"
                     disabled={busy}
@@ -4209,7 +4230,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     {personal ? <><FiCheck /> Finalize</> : 'Submit for review'}
                   </button>
                 )}
-                {!personal && member && canAct(selected, member, 'request_changes') && (
+                {!personal && member && canAct(selected, member, 'request_changes', recordContext(selected)) && (
                   <button
                     className="mn-button mn-secondary"
                     disabled={busy || !reviewFeedback.trim()}
@@ -4223,7 +4244,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     Request changes
                   </button>
                 )}
-                {!personal && member && canAct(selected, member, 'approve') && (
+                {!personal && member && canAct(selected, member, 'approve', recordContext(selected)) && (
                   <button
                     className="mn-button mn-primary"
                     disabled={busy}
@@ -4233,7 +4254,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     Approve record
                   </button>
                 )}
-                {member && canAct(selected, member, 'publish') && (
+                {member && canAct(selected, member, 'publish', recordContext(selected)) && (
                   <button
                     className="mn-button mn-primary"
                     disabled={busy || publishVisibility !== selected.visibility ||
@@ -4263,7 +4284,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                       Public record
                     </a>
                   )}
-                {member && canAct(selected, member, 'unpublish') && (
+                {member && canAct(selected, member, 'unpublish', recordContext(selected)) && (
                   <button
                     className="mn-button mn-secondary"
                     disabled={busy}
@@ -4272,7 +4293,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     Unpublish
                   </button>
                 )}
-                {member && canAct(selected, member, 'archive') && (
+                {member && canAct(selected, member, 'archive', recordContext(selected)) && (
                   <button
                     className="mn-button mn-secondary"
                     disabled={busy}

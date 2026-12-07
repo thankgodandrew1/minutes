@@ -1,6 +1,6 @@
 import { recordAudit } from '@/lib/minutes/audit';
 import { sendNotices } from '@/lib/minutes/noticeServer';
-import { reviewedAtHeadquarters, spaceAdmin, isHeadquarters as atHeadquarters } from '@/lib/minutes/permissions';
+import { reviewedAtHeadquarters, spaceAdmin, spaceHasAdmin, isHeadquarters as atHeadquarters } from '@/lib/minutes/permissions';
 import { hasPresetPermission } from '@/lib/minutes/roles';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
@@ -175,7 +175,8 @@ export default async function handler(
         'This record has changed. Reload before editing.'
       );
     const action = req.body.action as RecordAction;
-    const changes = workflowChanges(record, member, action, req.body);
+    // Whether the record's own branch or subspace has an administrator decides who may review and publish it.
+    const changes = workflowChanges(record, member, action, req.body, { spaceHasAdmin: spaceHasAdmin(workspace, record) });
     if (record.correctionOfId && (action === 'submit' || action === 'publish')) {
       const source = await RecordModel.findOne({ workspaceId: workspace.id, id: record.correctionOfId }).lean() as unknown as MinutesRecord | null;
       if (!source || source.approval !== 'approved')
