@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import ExploreDisplay from './ExploreDisplay';
 import ExploreButtons from './ExploreButtons';
 import LoadingSpinner from '../../LoadingSpinner';

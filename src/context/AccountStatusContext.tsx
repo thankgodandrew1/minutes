@@ -6,7 +6,7 @@ import React, {
   ReactNode,
 } from 'react';
 import axios from 'axios';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
 
@@ -43,8 +43,8 @@ export const AccountStatusProvider = ({
     }
   );
 
-  const CACHE_KEY = 'accountStatusCache';
-  const CACHE_TIMESTAMP_KEY = 'accountStatusCacheTimestamp';
+  const CACHE_KEY = `accountStatusCache:${user?.sub || 'anonymous'}`;
+  const CACHE_TIMESTAMP_KEY = `accountStatusCacheTimestamp:${user?.sub || 'anonymous'}`;
   const CACHE_TTL = 10 * 60 * 1000; // 10 minutes
 
   const fetchAccountStatus = async () => {

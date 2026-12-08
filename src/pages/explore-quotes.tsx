@@ -1,7 +1,7 @@
 import React from 'react';
 import ExploreQuotes from '@/components/Individual/Thoughts/ExploreQuotes';
 import Layout from '@/components/Layout';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';

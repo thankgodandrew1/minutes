@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe7c6"/><stop offset="1" stop-color="#f3d29d"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9794a"/><stop offset="1" stop-color="#8d5632"/></linearGradient>
+    <symbol id="person" viewBox="0 0 60 140"><circle cx="30" cy="20" r="16" fill="#6b4226"/><rect x="8" y="40" width="44" height="60" rx="20" fill="currentColor"/><rect x="12" y="96" width="14" height="44" rx="6" fill="#33302e"/><rect x="34" y="96" width="14" height="44" rx="6" fill="#33302e"/></symbol>
+  </defs>
+  <rect width="1200" height="860" fill="url(#wall)"/>
+  <!-- Windows with warm light -->
+  <path d="M120 120h120v200H120zM960 120h120v200H960z" fill="#fff4d8"/>
+  <path d="M120 120q60-70 120 0M960 120q60-70 120 0" fill="#fff4d8"/>
+  <path d="M180 60v260M120 220h120M1020 60v260M960 220h120" stroke="#e2b56f" stroke-width="6"/>
+  <!-- Banner -->
+  <rect x="330" y="90" width="540" height="110" rx="14" fill="#7052ce"/>
+  <text x="600" y="140" fill="#fff" font-family="Georgia, serif" font-size="40" font-weight="700" text-anchor="middle">Thanksgiving</text>
+  <text x="600" y="180" fill="#e9e1ff" font-family="Arial, sans-serif" font-size="20" letter-spacing="6" text-anchor="middle">FOUNDERS’ DAY</text>
+  <!-- Altar table with flowers -->
+  <rect x="440" y="330" width="320" height="26" rx="6" fill="#ffffff"/>
+  <rect x="460" y="356" width="280" height="120" fill="#f8f1e4"/>
+  <circle cx="500" cy="318" r="22" fill="#e05a6c"/><circle cx="530" cy="306" r="18" fill="#f2a93b"/><circle cx="700" cy="318" r="22" fill="#e05a6c"/><circle cx="670" cy="306" r="18" fill="#f2a93b"/>
+  <rect x="592" y="250" width="16" height="80" fill="#c99a4b"/><rect x="570" y="268" width="60" height="14" fill="#c99a4b"/>
+  <rect y="560" width="1200" height="300" fill="url(#floor)"/>
+  <!-- Pews -->
+  <rect x="80" y="610" width="440" height="22" rx="6" fill="#5e3a22"/>
+  <rect x="680" y="610" width="440" height="22" rx="6" fill="#5e3a22"/>
+  <!-- Congregation -->
+  <use href="#person" x="110" y="520" width="64" height="150" color="#3c8dd8"/>
+  <use href="#person" x="190" y="510" width="68" height="160" color="#e05a6c"/>
+  <use href="#person" x="275" y="525" width="62" height="146" color="#2f9e7a"/>
+  <use href="#person" x="350" y="512" width="66" height="158" color="#f2a93b"/>
+  <use href="#person" x="430" y="528" width="60" height="142" color="#a35bd0"/>
+  <use href="#person" x="710" y="515" width="66" height="156" color="#d8643c"/>
+  <use href="#person" x="790" y="526" width="60" height="144" color="#3c8dd8"/>
+  <use href="#person" x="865" y="510" width="68" height="160" color="#7052ce"/>
+  <use href="#person" x="950" y="524" width="62" height="146" color="#2f9e7a"/>
+  <use href="#person" x="1030" y="514" width="66" height="156" color="#e05a6c"/>
+  <!-- Speaker -->
+  <use href="#person" x="566" y="372" width="68" height="160" color="#ffffff"/>
+</svg>

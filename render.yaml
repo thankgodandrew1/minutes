@@ -1,0 +1,49 @@
+# Render Blueprint for Minutes. In Render: New → Blueprint → choose this repository.
+# Values marked `sync: false` are asked for when the Blueprint is created; never commit them here.
+# See docs/MINUTES_GUIDE.md, section 8, for the free tier's limits.
+services:
+  - type: web
+    name: minutes
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_BASE_URL
+        sync: false # e.g. https://minutes.onrender.com
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: MINUTES_SEAL_SEED
+        sync: false # 64 hex characters; keep a backup (seals depend on it)
+      - key: MONGODB_URI
+        sync: false
+      - key: DATABASE_NAME
+        value: minutes
+      - key: MONGODB_TRANSACTIONS
+        value: "true"
+      # Render's free tier blocks SMTP; send email through a provider's HTTPS API instead.
+      - key: AUTH_EMAIL_MODE
+        value: api
+      - key: EMAIL_API_PROVIDER
+        sync: false # resend, brevo, sendgrid or postmark
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false # e.g. Minutes <no-reply@your-domain.org>, verified with the provider
+      # Render's proxy forwards the visitor's address; trust exactly one hop for sign-in limits.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      # Shared secret for the daily reminders job (.github/workflows/minutes-reminders.yml).
+      - key: CRON_SECRET
+        generateValue: true
+      # The free MongoDB Atlas cluster is small: keep uploads modest.
+      - key: MINUTES_MAX_VIDEO_MB
+        value: "50"
+      - key: MINUTES_FILE_STORAGE_MB
+        value: "200"
+      # Optional: AI drafting (each workspace owner must also turn it on).
+      - key: ANTHROPIC_API_KEY
+        sync: false

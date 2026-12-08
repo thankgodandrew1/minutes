@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9a8"/><stop offset="1" stop-color="#fff3df"/></linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9b88a"/><stop offset="1" stop-color="#b8925f"/></linearGradient>
+    <symbol id="person" viewBox="0 0 60 140"><circle cx="30" cy="20" r="16" fill="#6b4226"/><rect x="8" y="40" width="44" height="60" rx="20" fill="currentColor"/><rect x="12" y="96" width="14" height="44" rx="6" fill="#33302e"/><rect x="34" y="96" width="14" height="44" rx="6" fill="#33302e"/></symbol>
+  </defs>
+  <rect width="1200" height="900" fill="url(#sky)"/>
+  <circle cx="190" cy="150" r="64" fill="#ffb347" opacity=".9"/>
+  <rect y="560" width="1200" height="340" fill="url(#ground)"/>
+  <!-- Screening tent -->
+  <path d="M250 300 L600 170 L950 300 Z" fill="#ffffff"/>
+  <path d="M250 300 L600 170 L600 300 Z" fill="#f1ecfb"/>
+  <path d="M250 300 h700 v28 h-700z" fill="#7052ce"/>
+  <path d="M250 328 h50 v12 h-50z M350 328 h50 v12 h-50z M450 328 h50 v12 h-50z M550 328 h50 v12 h-50z M650 328 h50 v12 h-50z M750 328 h50 v12 h-50z M850 328 h50 v12 h-50z" fill="#7052ce"/>
+  <rect x="270" y="328" width="12" height="300" fill="#8a7f99"/>
+  <rect x="918" y="328" width="12" height="300" fill="#8a7f99"/>
+  <text x="600" y="320" fill="#fff" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="middle" letter-spacing="3">FREE HEALTH SCREENING</text>
+  <!-- Tables -->
+  <rect x="330" y="520" width="240" height="18" rx="4" fill="#5e43b8"/>
+  <rect x="345" y="538" width="10" height="90" fill="#4b3a8f"/><rect x="545" y="538" width="10" height="90" fill="#4b3a8f"/>
+  <rect x="630" y="520" width="240" height="18" rx="4" fill="#5e43b8"/>
+  <rect x="645" y="538" width="10" height="90" fill="#4b3a8f"/><rect x="845" y="538" width="10" height="90" fill="#4b3a8f"/>
+  <rect x="380" y="492" width="60" height="28" rx="4" fill="#fff"/><circle cx="410" cy="506" r="8" fill="#e05a6c"/>
+  <rect x="690" y="496" width="80" height="24" rx="4" fill="#fff"/><rect x="700" y="503" width="40" height="10" rx="2" fill="#7cc36b"/>
+  <!-- Health workers behind tables -->
+  <use href="#person" x="420" y="390" width="60" height="140" color="#ffffff"/>
+  <use href="#person" x="720" y="390" width="60" height="140" color="#ffffff"/>
+  <!-- Queue -->
+  <use href="#person" x="120" y="560" width="70" height="164" color="#e05a6c"/>
+  <use href="#person" x="210" y="570" width="66" height="154" color="#3c8dd8"/>
+  <use href="#person" x="400" y="600" width="72" height="168" color="#f2a93b"/>
+  <use href="#person" x="700" y="600" width="72" height="168" color="#2f9e7a"/>
+  <use href="#person" x="960" y="570" width="66" height="154" color="#a35bd0"/>
+  <use href="#person" x="1040" y="560" width="70" height="164" color="#d8643c"/>
+</svg>

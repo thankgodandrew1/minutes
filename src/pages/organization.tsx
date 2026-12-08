@@ -1,7 +1,7 @@
 // import '@fortawesome/fontawesome-free/css/all.min.css';
 // import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import LoadingSpinner from '@/components/LoadingSpinner';
@@ -39,10 +39,10 @@ export function OrganizationHome() {
       {/* {user ? (
         <>
           <p className='font-body'>{user.name}</p>
-          <a href="/api/auth/logout" className='font-body'>Logout</a>
+          <a href="/logout" className='font-body'>Logout</a>
         </>
       ) : (
-        <a href="/api/auth/login" className='font-body'>Login</a>
+        <a href="/login" className='font-body'>Login</a>
       )} */}
     </Layout>
   );

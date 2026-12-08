@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2462"/><stop offset=".55" stop-color="#8b4fa6"/><stop offset="1" stop-color="#ff9a6b"/></linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a3f86"/><stop offset="1" stop-color="#1d1a3d"/></linearGradient>
+    <pattern id="win" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="9" height="12" fill="#ffd98a" opacity=".85"/></pattern>
+    <pattern id="win2" width="18" height="22" patternUnits="userSpaceOnUse"><rect x="4" y="5" width="7" height="10" fill="#fff1c4" opacity=".7"/></pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <circle cx="860" cy="470" r="90" fill="#ffc08a" opacity=".85"/>
+  <g fill="#1f1a40">
+    <rect x="60" y="300" width="110" height="250"/><rect x="190" y="220" width="90" height="330"/><rect x="300" y="340" width="120" height="210"/>
+    <rect x="440" y="160" width="100" height="390"/><rect x="560" y="260" width="140" height="290"/><rect x="720" y="320" width="90" height="230"/>
+    <rect x="940" y="200" width="110" height="350"/><rect x="1070" y="290" width="100" height="260"/><path d="M440 160l50-50 50 50z"/>
+  </g>
+  <rect x="60" y="300" width="110" height="250" fill="url(#win2)"/><rect x="190" y="220" width="90" height="330" fill="url(#win)"/><rect x="440" y="160" width="100" height="390" fill="url(#win)"/>
+  <rect x="560" y="260" width="140" height="290" fill="url(#win2)"/><rect x="940" y="200" width="110" height="350" fill="url(#win)"/><rect x="1070" y="290" width="100" height="260" fill="url(#win2)"/>
+  <rect y="550" width="1200" height="250" fill="url(#water)"/>
+  <path d="M0 600 Q300 560 600 600 T1200 600" fill="none" stroke="#2b2462" stroke-width="14"/>
+  <g stroke="#2b2462" stroke-width="6"><line x1="150" y1="585" x2="150" y2="640"/><line x1="450" y1="585" x2="450" y2="640"/><line x1="750" y1="585" x2="750" y2="640"/><line x1="1050" y1="585" x2="1050" y2="640"/></g>
+  <g fill="#ffc08a" opacity=".5"><rect x="800" y="660" width="120" height="5" rx="2"/><rect x="780" y="690" width="160" height="5" rx="2"/><rect x="820" y="720" width="80" height="5" rx="2"/></g>
+  <g fill="#ffd98a" opacity=".35"><rect x="200" y="670" width="60" height="4"/><rect x="460" y="700" width="70" height="4"/><rect x="960" y="740" width="70" height="4"/></g>
+</svg>

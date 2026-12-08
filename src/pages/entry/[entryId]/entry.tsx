@@ -8,7 +8,7 @@ import GoBackButton from '@/components/GoBackButton';
 import { DeleteEntryButton } from '@/components/Individual/PJournal/DeleteEntryButton';
 import { FaCheckCircle } from 'react-icons/fa';
 import { AiOutlineEdit } from 'react-icons/ai';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 
 export const siteTitle = 'Entry Details Page | Minutes';
 interface Entry {

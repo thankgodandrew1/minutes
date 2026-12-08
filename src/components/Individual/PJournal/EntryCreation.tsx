@@ -1,11 +1,12 @@
+import DOMPurify from 'dompurify';
 import { useState } from 'react';
 import axios from 'axios';
-import 'react-quill/dist/quill.snow.css';
+import 'react-quill-new/dist/quill.snow.css';
 import { WithContext as ReactTags } from 'react-tag-input';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 // import { useRouter } from 'next/router';n
-import { v4 as uuidv4 } from 'uuid';
-import ReactQuill from 'react-quill';
+
+import ReactQuill from 'react-quill-new';
 import { FaCheckCircle } from 'react-icons/fa';
 
 interface Entry {
@@ -117,7 +118,7 @@ const journalSuggestionsTags = [
 //    iframe.style.height = '300px';
 // });
 
-//   return parsedHtml.body.innerHTML;
+//   return DOMPurify.sanitize(parsedHtml.body.innerHTML);
 // };
 
 export default function EntryCreation() {
@@ -300,7 +301,7 @@ export default function EntryCreation() {
             }}
             handleAddition={(tag) => {
               const newTag = {
-                id: uuidv4(),
+                id: crypto.randomUUID(),
                 text: tag.text,
                 className: 'my-tag-class',
               };

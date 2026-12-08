@@ -1,7 +1,7 @@
 import { connectToDatabase } from '@/utils/db';
 import Organization from '@/models/Organization';
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSession, withApiAuthRequired } from '@auth0/nextjs-auth0';
+import { getSession, withApiAuthRequired } from '@/lib/auth/server';
 import fetch from 'node-fetch';
 
 type ReCAPTCHAResponse = {
@@ -74,9 +74,6 @@ export default withApiAuthRequired(async function handler(
           .status(400)
           .json({ error: 'reCAPTCHA verification failed.' });
       }
-
-      // Log incoming data
-      console.log('Incoming data:', req.body);
 
       // Check if the user already has an organization account
       const existingAccount = await Organization.findOne({ userId });

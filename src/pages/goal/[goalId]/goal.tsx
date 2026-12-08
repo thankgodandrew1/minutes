@@ -8,7 +8,7 @@ import GoBackButton from '@/components/GoBackButton';
 import { DeleteGoalButton } from '@/components/Individual/PJournal/DeleteGoalButton';
 import { FaCheckCircle } from 'react-icons/fa';
 import { AiOutlineEdit } from 'react-icons/ai';
-import { useUser } from '@auth0/nextjs-auth0/client';
+import { useUser } from '@/lib/auth/client';
 
 export const siteTitle = 'Goal Details Page | Minutes';
 

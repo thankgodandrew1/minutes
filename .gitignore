@@ -11,6 +11,7 @@
 
 # next.js
 /.next/
+/.next-pilot/
 /out/
 
 # production
@@ -27,6 +28,7 @@ yarn-error.log*
 
 # local env files
 .env*.local
+.local-mail/
 
 # vercel
 .vercel
@@ -34,3 +36,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Database backups contain personal data and password hashes
+/backups/
