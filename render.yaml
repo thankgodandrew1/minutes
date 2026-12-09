@@ -20,8 +20,10 @@ services:
         sync: false # 64 hex characters; keep a backup (seals depend on it)
       - key: MONGODB_URI
         sync: false
+      # Its own database, separate from local development. MongoDB refuses names that differ only in
+      # capital letters ("minutes" next to an existing "Minutes"), so keep this one distinct.
       - key: DATABASE_NAME
-        value: minutes
+        value: minutes_live
       - key: MONGODB_TRANSACTIONS
         value: "true"
       # Render's free tier blocks SMTP; send email through a provider's HTTPS API instead.
