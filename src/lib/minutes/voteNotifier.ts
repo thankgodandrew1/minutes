@@ -19,7 +19,7 @@ async function deliver(
   resolution: MinutesResolution,
   workspace: Workspace,
   recipientIds: string[],
-  build: (context: Parameters<typeof voteOpenedEmail>[0] & Parameters<typeof proxyAppointedEmail>[0]) => { subject: string; text: string },
+  build: (context: Parameters<typeof voteOpenedEmail>[0] & Parameters<typeof proxyAppointedEmail>[0]) => { subject: string; text: string; html: string },
   extra: { proposerName?: string; fromName?: string }
 ) {
   if (!emailConfigured() || !recipientIds.length) return 0;

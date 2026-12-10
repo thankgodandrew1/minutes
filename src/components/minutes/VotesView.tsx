@@ -41,6 +41,7 @@ import {
 import type { Workspace } from '@/lib/minutes/types';
 import { Dialog, formatDate, request, useConfirm } from './shared';
 import { voteOpenedEmail } from '@/lib/minutes/voteEmails';
+import EmailFrame from './EmailFrame';
 import type { ViewContext } from './context';
 
 type Tab = 'open' | 'decided' | 'all';
@@ -479,7 +480,11 @@ export default function VotesView({
                 <dt>Subject</dt>
                 <dd>{email.subject}</dd>
               </dl>
-              <pre>{email.text}</pre>
+              <EmailFrame html={email.html} title={`Vote email: ${email.subject}`} />
+              <details className="mn-email-plain">
+                <summary>Plain-text version</summary>
+                <pre>{email.text}</pre>
+              </details>
               <div className="mn-dialog-footer">
                 <button className="mn-button mn-secondary" onClick={() => setEmailFor(null)}>
                   Close

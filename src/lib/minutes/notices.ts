@@ -1,3 +1,4 @@
+import { renderEmail } from '@/lib/emailDesign';
 import { excerpt } from './voteEmails';
 
 /**
@@ -63,10 +64,21 @@ export function recipients(ids: (string | null | undefined)[], actorId: string) 
   return Array.from(new Set(ids.filter((id): id is string => !!id && id !== actorId)));
 }
 
+/** The heading of a notice email: what happened, before the details. */
+const noticeHeading: Record<NoticeKind, string> = {
+  submitted: 'A record is waiting for your review',
+  changes_requested: 'Changes were requested',
+  approved: 'Your record was approved',
+  published: 'A record was published',
+  comment: 'New comment on a record',
+  reply: 'New reply to your comment',
+  agenda_added: 'Your proposal is on the agenda',
+  agenda_declined: 'Your agenda proposal was declined',
+};
+
 export function noticeEmail(input: { recipientName: string; notice: NoticeInput; url: string }) {
   const { notice } = input;
   const sentence = `${notice.actorName} ${noticeSentence(notice.kind, notice.title)}`;
-  const quoted = notice.text ? ['', `“${excerpt(notice.text, 600)}”`] : [];
   const next =
     notice.kind === 'changes_requested'
       ? 'The draft is open for editing again. Make the changes, then submit it for review.'
@@ -77,16 +89,19 @@ export function noticeEmail(input: { recipientName: string; notice: NoticeInput;
           : '';
   return {
     subject: excerpt(`${sentence} · ${notice.workspaceName}`, 140),
-    text: [
-      `Hello ${input.recipientName},`,
-      '',
-      `${sentence} in ${notice.workspaceName}.`,
-      ...quoted,
-      ...(next ? ['', next] : []),
-      '',
-      `Open it in Minutes: ${input.url}`,
-      '',
-      'You receive these because you write or review records. Turn record emails off under Your profile → Email alerts; the notification centre keeps showing them.',
-    ].join('\n'),
+    ...renderEmail({
+      preheader: `${sentence}.`,
+      eyebrow: notice.workspaceName,
+      heading: noticeHeading[notice.kind],
+      greeting: `Hello ${input.recipientName},`,
+      blocks: [
+        { kind: 'text', text: `${sentence} in ${notice.workspaceName}.` },
+        ...(notice.text ? [{ kind: 'quote' as const, text: excerpt(notice.text, 600) }] : []),
+        ...(next ? [{ kind: 'text' as const, text: next }] : []),
+      ],
+      action: { label: `${noticeAction[notice.kind]} in Minutes`, url: input.url, textLabel: 'Open it in Minutes' },
+      footer:
+        'You receive these because you write or review records. Turn record emails off under Your profile → Email alerts; the notification centre keeps showing them.',
+    }),
   };
 }

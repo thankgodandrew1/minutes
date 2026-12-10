@@ -7,8 +7,12 @@ interface Message {
   to: string;
   subject: string;
   text: string;
+  html: string | null;
   createdAt: string;
 }
+/** The link a test needs most: the first one in the message. */
+const linkLabel = (subject: string) =>
+  /^(Confirm|Verify)/.test(subject) ? 'Confirm email address' : /password/i.test(subject) ? 'Reset password' : 'Open link';
 export default function DevelopmentInbox({
   messages,
 }: {
@@ -31,15 +35,30 @@ export default function DevelopmentInbox({
             </span>
             <h2>{message.subject}</h2>
             <p>To: {message.to}</p>
-            {message.text.split(/(https?:\/\/[^\s]+)/g).map((part, n) =>
-              /^https?:\/\//.test(part) ? (
-                <a key={n} href={part} rel="noreferrer">
-                  {message.subject.startsWith('Verify')
-                    ? 'Verify email address'
-                    : 'Reset password'}
-                </a>
-              ) : (
-                <p key={n}>{part}</p>
+            {message.html ? (
+              <>
+                {/* Sandboxed: the email cannot run script or reach this page; links open in a new tab. */}
+                <iframe
+                  className="mn-dev-inbox-frame"
+                  title={`Email: ${message.subject}`}
+                  srcDoc={message.html}
+                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  referrerPolicy="no-referrer"
+                />
+                <details>
+                  <summary>Plain-text version</summary>
+                  <p>{message.text}</p>
+                </details>
+              </>
+            ) : (
+              message.text.split(/(https?:\/\/[^\s]+)/g).map((part, n) =>
+                /^https?:\/\//.test(part) ? (
+                  <a key={n} href={part} rel="noreferrer">
+                    {linkLabel(message.subject)}
+                  </a>
+                ) : (
+                  <p key={n}>{part}</p>
+                )
               )
             )}
           </article>
@@ -87,6 +106,7 @@ export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
           to: String(data.to),
           subject: String(data.subject),
           text: String(data.text),
+          html: typeof data.html === 'string' ? data.html : null,
           createdAt: String(data.createdAt),
         };
       })

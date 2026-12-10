@@ -1,6 +1,8 @@
+import { renderEmail } from '@/lib/emailDesign';
+
 /**
  * Email wording for votes. Only people who can vote receive these, and every email says how to
- * stop them. Plain text keeps them readable on any phone and safe from HTML injection.
+ * stop them. Each is sent as designed HTML with a plain-text twin; everything typed is escaped.
  */
 export interface VoteEmailContext {
   recipientName: string;
@@ -36,38 +38,44 @@ export function closingTime(closesAt: string) {
 export function voteOpenedEmail(context: VoteEmailContext & { proposerName: string }) {
   return {
     subject: `Vote needed: ${oneLine(context.title)}`,
-    text: [
-      `Hello ${context.recipientName},`,
-      '',
-      `${context.proposerName} has put a motion to ${context.placeName} in ${context.workspaceName}, and your vote is needed.`,
-      '',
-      oneLine(context.title, 200),
-      `“${excerpt(context.motion)}”`,
-      '',
-      `Voting closes ${closingTime(context.closesAt)}. Results stay hidden until then, and you can change your vote until it closes. If you cannot vote yourself, you can ask another eligible member to vote for you.`,
-      '',
-      `Vote here: ${context.url}`,
-      '',
-      OPT_OUT,
-    ].join('\n'),
+    ...renderEmail({
+      preheader: `${context.proposerName} put a motion to ${context.placeName}. Voting closes ${closingTime(context.closesAt)}.`,
+      eyebrow: `Vote · ${context.workspaceName}`,
+      heading: 'Your vote is needed',
+      greeting: `Hello ${context.recipientName},`,
+      blocks: [
+        { kind: 'text', text: `${context.proposerName} has put a motion to ${context.placeName} in ${context.workspaceName}, and your vote is needed.` },
+        { kind: 'strong', text: oneLine(context.title, 200) },
+        { kind: 'quote', text: excerpt(context.motion) },
+        {
+          kind: 'text',
+          text: `Voting closes ${closingTime(context.closesAt)}. Results stay hidden until then, and you can change your vote until it closes. If you cannot vote yourself, you can ask another eligible member to vote for you.`,
+        },
+      ],
+      action: { label: 'Cast your vote', url: context.url, textLabel: 'Vote here' },
+      footer: OPT_OUT,
+    }),
   };
 }
 export function proxyAppointedEmail(context: VoteEmailContext & { fromName: string }) {
   return {
     subject: `${oneLine(context.fromName, 60)} asked you to vote for them: ${oneLine(context.title)}`,
-    text: [
-      `Hello ${context.recipientName},`,
-      '',
-      `${context.fromName} has asked you to cast their vote on a motion in ${context.placeName} (${context.workspaceName}).`,
-      '',
-      oneLine(context.title, 200),
-      `“${excerpt(context.motion)}”`,
-      '',
-      `Voting closes ${closingTime(context.closesAt)}. Their vote counts once you cast it for them; they can take the request back until then.`,
-      '',
-      `Open the vote: ${context.url}`,
-      '',
-      OPT_OUT,
-    ].join('\n'),
+    ...renderEmail({
+      preheader: `Cast ${context.fromName}'s vote before ${closingTime(context.closesAt)}.`,
+      eyebrow: `Vote · ${context.workspaceName}`,
+      heading: `${oneLine(context.fromName, 60)} asked you to vote for them`,
+      greeting: `Hello ${context.recipientName},`,
+      blocks: [
+        { kind: 'text', text: `${context.fromName} has asked you to cast their vote on a motion in ${context.placeName} (${context.workspaceName}).` },
+        { kind: 'strong', text: oneLine(context.title, 200) },
+        { kind: 'quote', text: excerpt(context.motion) },
+        {
+          kind: 'text',
+          text: `Voting closes ${closingTime(context.closesAt)}. Their vote counts once you cast it for them; they can take the request back until then.`,
+        },
+      ],
+      action: { label: 'Open the vote', url: context.url },
+      footer: OPT_OUT,
+    }),
   };
 }

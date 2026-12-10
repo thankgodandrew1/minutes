@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { safeAvatar, type Avatar } from '@/lib/minutes/avatars';
+import { cropSquare, type Point } from '@/lib/minutes/photoCrop';
 import { DEMO_EXTRA_PREFIX } from './demoStore';
 
 /** Everyone's profile picture, shared by every avatar on the page. */
@@ -55,31 +56,73 @@ export function saveDemoAvatar(userId: string, avatar: Avatar | null) {
   }
 }
 
-/** Crops a photo to a centred square and shrinks it, so only a few kilobytes are uploaded. */
-export async function shrinkPhoto(file: File, pixels: number): Promise<string> {
+/** A working copy of the photo being cropped: a local object URL and its size in pixels. */
+export interface PhotoSource {
+  url: string;
+  width: number;
+  height: number;
+}
+/** Working copies stay under this, so dragging a 12-megapixel phone photo stays smooth. */
+const WORKING_SIDE = 1600;
+
+function openImage(url: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error('That photo could not be opened. Try a JPEG or PNG.'));
+    element.src = url;
+  });
+}
+function canvasOf(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This browser cannot edit photos.');
+  // Transparent pictures get a white background, as they would on a profile.
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  return { canvas, context };
+}
+async function sourceFrom(canvas: HTMLCanvasElement): Promise<PhotoSource> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('This browser cannot edit photos.');
+  return { url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height };
+}
+
+/** Opens a chosen photo as a working copy, upright and no larger than needed. */
+export async function preparePhoto(file: File): Promise<PhotoSource> {
   if (!file.type.startsWith('image/')) throw new Error('Choose a photo (JPEG, PNG or WebP).');
   const url = URL.createObjectURL(file);
   try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image();
-      element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error('That photo could not be opened. Try a JPEG or PNG.'));
-      element.src = url;
-    });
-    const side = Math.min(image.naturalWidth, image.naturalHeight);
-    if (!side) throw new Error('That photo is empty.');
-    const canvas = document.createElement('canvas');
-    canvas.width = pixels;
-    canvas.height = pixels;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('This browser cannot resize photos.');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, pixels, pixels);
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, pixels, pixels);
-    const webp = canvas.toDataURL('image/webp', 0.86);
-    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.86);
+    const image = await openImage(url);
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('That photo is empty.');
+    const shrink = Math.min(1, WORKING_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+    const { canvas, context } = canvasOf(image.naturalWidth * shrink, image.naturalHeight * shrink);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await sourceFrom(canvas);
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** A quarter turn clockwise. */
+export async function rotatePhoto(source: PhotoSource): Promise<PhotoSource> {
+  const image = await openImage(source.url);
+  const { canvas, context } = canvasOf(source.height, source.width);
+  context.translate(canvas.width, 0);
+  context.rotate(Math.PI / 2);
+  context.drawImage(image, 0, 0, source.width, source.height);
+  return sourceFrom(canvas);
+}
+
+/** The part of the photo inside the circle, made small: only a few kilobytes are uploaded. */
+export async function cropPhoto(source: PhotoSource, zoom: number, offset: Point, pixels: number): Promise<string> {
+  const image = await openImage(source.url);
+  const square = cropSquare(source.width, source.height, 1, zoom, offset);
+  const { canvas, context } = canvasOf(pixels, pixels);
+  context.drawImage(image, square.x, square.y, square.side, square.side, 0, 0, pixels, pixels);
+  const webp = canvas.toDataURL('image/webp', 0.86);
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.86);
 }
