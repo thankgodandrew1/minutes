@@ -6,8 +6,10 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { FiX } from 'react-icons/fi';
 
 export function formatDate(value: string, long = false) {
@@ -103,6 +105,10 @@ export function Dialog({
   eyebrow?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // The latest onClose, so a parent re-rendering with a new function never re-runs the setup below
+  // (which would move focus away from whatever the person is using inside the dialog).
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const token = {};
     openDialogs.push(token);
@@ -112,7 +118,7 @@ export function Dialog({
     ref.current?.focus();
     function keyboard(event: KeyboardEvent) {
       if (openDialogs.at(-1) !== token) return;
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') close.current();
       if (event.key === 'Tab') {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]'
@@ -147,12 +153,16 @@ export function Dialog({
       document.removeEventListener('keydown', keyboard);
       previous?.focus();
     };
-  }, [onClose]);
-  return (
+  }, []);
+  // Dialogs render at the app's root, so the styles of whatever opened them (a narrow card, a
+  // centred column, full-width buttons) can never leak into the dialog.
+  const client = useSyncExternalStore(noSubscription, () => true, () => false);
+  const host = client ? document.querySelector('.mn-app') || document.body : null;
+  const dialog = (
     <div
       className="mn-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close.current();
       }}
     >
       <div
@@ -180,7 +190,9 @@ export function Dialog({
       </div>
     </div>
   );
+  return host ? createPortal(dialog, host) : dialog;
 }
+const noSubscription = () => () => {};
 
 export interface ConfirmOptions {
   title: string;

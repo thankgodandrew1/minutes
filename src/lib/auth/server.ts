@@ -6,6 +6,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { connectToDatabase } from '@/utils/db';
 import { appOrigin, authConfigured } from './config';
 import { sendAuthEmail } from './email';
+import { passwordResetEmail, verificationEmail } from './accountEmails';
 
 async function createAuth() {
   if (!authConfigured()) throw new Error('Authentication is not configured.');
@@ -53,11 +54,7 @@ async function createAuth() {
       autoSignIn: false,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) =>
-        sendAuthEmail({
-          to: user.email,
-          subject: 'Reset your Minutes password',
-          text: `Reset your password using this link. It expires in one hour.\n\n${url}\n\nIf you did not request this, ignore this message.`,
-        }),
+        sendAuthEmail({ to: user.email, ...passwordResetEmail({ name: user.name, url }) }),
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -65,11 +62,7 @@ async function createAuth() {
       autoSignInAfterVerification: false,
       expiresIn: 3600,
       sendVerificationEmail: async ({ user, url }) =>
-        sendAuthEmail({
-          to: user.email,
-          subject: 'Verify your Minutes email',
-          text: `Verify your email address to activate your Minutes account. This link expires in one hour.\n\n${url}\n\nIf you did not create this account, ignore this message.`,
-        }),
+        sendAuthEmail({ to: user.email, ...verificationEmail({ name: user.name, url }) }),
     },
     session: {
       modelName: 'minutes_auth_sessions',

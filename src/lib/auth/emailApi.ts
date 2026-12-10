@@ -8,6 +8,8 @@ export interface OutgoingEmail {
   to: string;
   subject: string;
   text: string;
+  /** The designed version. Inboxes that cannot show it fall back to the text. */
+  html?: string;
 }
 
 /** "Minutes <no-reply@example.org>" or "no-reply@example.org" → name and address. */
@@ -30,13 +32,19 @@ export function providerRequest(
       return {
         url: 'https://api.resend.com/emails',
         headers: { Authorization: `Bearer ${key}` },
-        body: { from, to: [message.to], subject: message.subject, text: message.text },
+        body: { from, to: [message.to], subject: message.subject, text: message.text, ...(message.html ? { html: message.html } : {}) },
       };
     case 'brevo':
       return {
         url: 'https://api.brevo.com/v3/smtp/email',
         headers: { 'api-key': key },
-        body: { sender: sender.name ? sender : { email: sender.email }, to: [{ email: message.to }], subject: message.subject, textContent: message.text },
+        body: {
+          sender: sender.name ? sender : { email: sender.email },
+          to: [{ email: message.to }],
+          subject: message.subject,
+          textContent: message.text,
+          ...(message.html ? { htmlContent: message.html } : {}),
+        },
       };
     case 'sendgrid':
       return {
@@ -46,14 +54,22 @@ export function providerRequest(
           personalizations: [{ to: [{ email: message.to }] }],
           from: sender.name ? sender : { email: sender.email },
           subject: message.subject,
-          content: [{ type: 'text/plain', value: message.text }],
+          // SendGrid requires text/plain first, then text/html.
+          content: [{ type: 'text/plain', value: message.text }, ...(message.html ? [{ type: 'text/html', value: message.html }] : [])],
         },
       };
     case 'postmark':
       return {
         url: 'https://api.postmarkapp.com/email',
         headers: { 'X-Postmark-Server-Token': key, Accept: 'application/json' },
-        body: { From: from, To: message.to, Subject: message.subject, TextBody: message.text, MessageStream: 'outbound' },
+        body: {
+          From: from,
+          To: message.to,
+          Subject: message.subject,
+          TextBody: message.text,
+          ...(message.html ? { HtmlBody: message.html } : {}),
+          MessageStream: 'outbound',
+        },
       };
   }
 }

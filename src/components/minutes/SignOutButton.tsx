@@ -53,7 +53,7 @@ export default function SignOutButton({
               <button type="button" className="mn-button mn-secondary" onClick={() => setAsking(false)}>
                 Stay signed in
               </button>
-              <button type="button" className="mn-button mn-danger" disabled={busy} onClick={signOut}>
+              <button type="button" className="mn-button mn-primary" disabled={busy} onClick={signOut}>
                 {busy ? 'Signing out…' : 'Sign out'}
               </button>
             </div>

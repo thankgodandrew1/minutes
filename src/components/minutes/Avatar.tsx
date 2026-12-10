@@ -1,10 +1,11 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import {
   FiAnchor, FiBook, FiCamera, FiCoffee, FiCompass, FiFeather, FiGlobe, FiHeart, FiMusic, FiSmile, FiStar, FiSun, FiUpload,
 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
 import { AVATAR_COLOR_IDS, AVATAR_COLORS, AVATAR_ICONS, AVATAR_PIXELS, type Avatar, type AvatarColor, type AvatarIcon } from '@/lib/minutes/avatars';
-import { saveDemoAvatar, setAvatar, shrinkPhoto, useAvatars } from './avatarStore';
+import { saveDemoAvatar, setAvatar, useAvatars } from './avatarStore';
+import PhotoCropDialog from './PhotoCropDialog';
 import { initials, request } from './shared';
 
 export const AVATAR_ICON_COMPONENTS: Record<AvatarIcon, IconType> = {
@@ -44,7 +45,10 @@ export function AvatarPicker({ userId, name, demo, notify }: { userId: string; n
   const [icon, setIcon] = useState<AvatarIcon>(current?.kind === 'icon' ? current.icon : 'sun');
   const [color, setColor] = useState<AvatarColor>(current?.kind === 'icon' ? current.color : 'purple');
   const [saving, setSaving] = useState(false);
+  /** The photo being framed before it is saved. */
+  const [cropping, setCropping] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const stopCropping = useCallback(() => setCropping(null), []);
 
   async function save(avatar: Avatar | null, message: string) {
     setSaving(true);
@@ -56,23 +60,20 @@ export function AvatarPicker({ userId, name, demo, notify }: { userId: string; n
         setAvatar(userId, avatar);
       }
       notify(message);
+      return true;
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Your picture could not be saved.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    try {
-      const image = await shrinkPhoto(file, AVATAR_PIXELS);
-      await save({ kind: 'image', image }, 'Profile photo updated.');
-      setOpen(false);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'That photo could not be used.');
-    }
+    if (!file.type.startsWith('image/')) return notify('Choose a photo (JPEG, PNG or WebP).');
+    setCropping(file);
   }
   const preview: Avatar = { kind: 'icon', icon, color };
   return (
@@ -89,7 +90,7 @@ export function AvatarPicker({ userId, name, demo, notify }: { userId: string; n
             Use my initials
           </button>
         )}
-        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={upload} />
+        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={choose} />
       </div>
       {open && (
         <div className="mn-avatar-choices">
@@ -124,7 +125,21 @@ export function AvatarPicker({ userId, name, demo, notify }: { userId: string; n
           </button>
         </div>
       )}
-      <small className="mn-avatar-note">People in your workspaces see this beside your name. Photos are cropped square and made small before upload.</small>
+      <small className="mn-avatar-note">People in your workspaces see this beside your name. You choose how your photo is framed; it is made small before upload.</small>
+      {cropping && (
+        <PhotoCropDialog
+          file={cropping}
+          pixels={AVATAR_PIXELS}
+          saving={saving}
+          onCancel={stopCropping}
+          onSave={async (image) => {
+            if (await save({ kind: 'image', image }, 'Profile photo updated.')) {
+              setCropping(null);
+              setOpen(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

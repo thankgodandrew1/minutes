@@ -89,7 +89,7 @@ async function mail(email, subject) {
   throw new Error(`Expected a local ${subject} message; none was saved.`);
 }
 async function verify(email, jar) {
-  const message = await mail(email, 'Verify your Minutes email');
+  const message = await mail(email, 'Confirm your email for Minutes');
   const url = new URL(message.text.match(/https?:\/\/\S+/)[0]);
   assert.equal(url.origin, base);
   const result = await request(url.pathname + url.search, { jar });

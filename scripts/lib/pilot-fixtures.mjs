@@ -121,7 +121,7 @@ export async function pilotFixtures(label) {
       );
       if (
         value.to === actor.email &&
-        value.subject === 'Verify your Minutes email'
+        value.subject === 'Confirm your email for Minutes'
       ) {
         message = value;
         break;

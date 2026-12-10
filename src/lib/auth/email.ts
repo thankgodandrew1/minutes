@@ -3,13 +3,9 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { appOrigin, emailConfigured, emailMode } from './config';
-import { sendViaApi } from './emailApi';
+import { sendViaApi, type OutgoingEmail } from './emailApi';
 
-export async function sendAuthEmail(message: {
-  to: string;
-  subject: string;
-  text: string;
-}) {
+export async function sendAuthEmail(message: OutgoingEmail) {
   if (!emailConfigured())
     throw new Error('Authentication email delivery is not configured.');
   if (emailMode() === 'local') {

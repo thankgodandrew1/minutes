@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { FiEye, FiMail } from 'react-icons/fi';
+import EmailFrame from './EmailFrame';
 import { Dialog, request } from './shared';
 
 const DEMO_KEY = 'minutes-demo-preferences';
 type Switch = 'voteEmails' | 'reviewEmails' | 'reminderEmails' | 'weeklyDigest';
-type Preview = { subject: string; text: string } | null;
+type Preview = { subject: string; text: string; html?: string } | null;
 const SWITCHES: { name: Switch; title: string; help: string }[] = [
   {
     name: 'voteEmails',
@@ -143,7 +144,17 @@ export default function EmailAlertsPanel({
                     <dt>Subject</dt>
                     <dd>{email.subject}</dd>
                   </dl>
-                  <pre>{email.text}</pre>
+                  {email.html ? (
+                    <>
+                      <EmailFrame html={email.html} title={`${label}: ${email.subject}`} />
+                      <details className="mn-email-plain">
+                        <summary>Plain-text version</summary>
+                        <pre>{email.text}</pre>
+                      </details>
+                    </>
+                  ) : (
+                    <pre>{email.text}</pre>
+                  )}
                 </section>
               ) : null
             )}
