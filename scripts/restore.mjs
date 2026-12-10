@@ -3,13 +3,14 @@
 //        npm run restore -- backups/<timestamp> --yes      (restores into EMPTY collections only)
 //        npm run restore -- backups/<timestamp> --yes --replace   (REPLACES existing documents)
 // Always try a restore on a separate test database (set DATABASE_NAME) before relying on a backup.
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { setServers } from 'node:dns';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { verifyBackup } from './lib/backup-verification.mjs';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -27,9 +28,13 @@ if (!MONGODB_URI || !DATABASE_NAME) {
   process.exit(1);
 }
 if (MONGODB_DNS_SERVERS) setServers(MONGODB_DNS_SERVERS.split(',').map((value) => value.trim()));
-const manifest = JSON.parse(readFileSync(path.join(source, 'manifest.json'), 'utf8'));
-if (manifest.format !== 'minutes-backup-v1') {
-  console.error('This folder is not a Minutes backup.');
+// Check every archive before touching the destination. A damaged later file must not leave
+// the database half restored after earlier collections were already written.
+let manifest;
+try {
+  manifest = await verifyBackup(source);
+} catch (error) {
+  console.error(`Backup verification failed: ${error.message}`);
   process.exit(1);
 }
 const { EJSON } = mongoose.mongo.BSON;

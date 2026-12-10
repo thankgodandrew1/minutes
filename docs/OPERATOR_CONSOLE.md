@@ -32,7 +32,7 @@ All operator APIs verify the current Better Auth session, verified email, platfo
 
 1. Deploy or run Minutes with `MONGODB_URI`, `DATABASE_NAME`, `AUTH_SECRET` (at least 32 characters), HTTPS in production, and working account email delivery.
 2. Create a normal Minutes account and verify its email.
-3. From a trusted terminal with database access, run `npm run operator:bootstrap -- --email=you@example.com`. It refuses to bootstrap if any operator grant already exists. It prints a one-time setup code; deliver it only to the named operator and do not place it in tickets, chat logs or screenshots.
+3. From a trusted terminal with database access, first run `npm run operator:bootstrap -- --email=you@example.com --check` to verify the target database, account and existing grant count without making changes. When the live `/operator` route is available, run `npm run operator:bootstrap -- --email=you@example.com`. It refuses to bootstrap if any operator grant already exists. It prints a one-time setup code; deliver it only to the named operator and do not place it in tickets, chat logs or screenshots.
 4. Sign in as that person and open `/operator`. Enter the setup code, add the displayed key to an authenticator app, then enter its current six-digit code.
 5. Grant other operators from the Operators tab. Each needs an existing verified Minutes account.
 
@@ -40,7 +40,9 @@ If the only owner loses their authenticator, a database-authorized administrator
 
 ## Recovery, privacy and deployment limits
 
-The existing `npm run backup` and `npm run restore` scripts remain terminal operations. A **passed** recovery entry means an operator reports a real restore in an isolated database; Minutes does not verify that claim automatically. Connect a scheduled backup service and an independent restore test before representing this as automated protection. MongoDB Atlas backup capabilities vary by cluster tier.
+The `npm run backup` command now records a SHA-256 checksum for each compressed collection. Run `npm run backup:verify -- backups/<timestamp>` after copying a backup to its private storage destination. `npm run restore -- backups/<timestamp>` verifies **all** archives, document counts and available checksums before connecting to or writing the destination database. Older backups without checksums still receive archive and document checks. A checksum detects accidental corruption; it is not proof against someone who can replace both the archive and manifest.
+
+A **passed** Recovery entry means an operator reports a real restore in an isolated database; Minutes does not verify that claim automatically. Keep the backup files and evidence private. Connect a scheduled backup service and an independent restore test before representing this as automated protection. MongoDB Atlas backup capabilities vary by cluster tier.
 
 The platform audit is written to a dedicated MongoDB collection and normal operator APIs offer no edit/delete path. An administrator with direct database privileges can still alter it. Export or replicate audit events to a separately controlled immutable destination before treating it as tamper resistant. Operator mutation flows write an attempted event before the change and a success event after it; if the process fails between them, the attempt remains for investigation.
 

@@ -8,6 +8,7 @@ import { setServers } from 'node:dns';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { sha256File } from './lib/backup-verification.mjs';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -24,7 +25,7 @@ mkdirSync(target, { recursive: true });
 
 await mongoose.connect(MONGODB_URI, { dbName: DATABASE_NAME, serverSelectionTimeoutMS: 10000 });
 const db = mongoose.connection.db;
-const manifest = { createdAt: new Date().toISOString(), database: DATABASE_NAME, format: 'minutes-backup-v1', collections: {} };
+const manifest = { createdAt: new Date().toISOString(), database: DATABASE_NAME, format: 'minutes-backup-v1', collections: {}, sha256: {} };
 try {
   const collections = (await db.listCollections({}, { nameOnly: true }).toArray())
     .map((entry) => entry.name)
@@ -48,6 +49,7 @@ try {
     gzip.end();
     await done;
     manifest.collections[name] = count;
+    manifest.sha256[name] = await sha256File(file);
     console.log(`${name}: ${count}`);
   }
   writeFileSync(path.join(target, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);

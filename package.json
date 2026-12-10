@@ -32,6 +32,7 @@
     "operator:bootstrap": "node scripts/operator-bootstrap.mjs",
     "test:operator": "node scripts/operator-integration.mjs",
     "backup": "node scripts/backup.mjs",
+    "backup:verify": "node scripts/verify-backup.mjs",
     "restore": "node scripts/restore.mjs",
     "start": "next start",
     "lint": "eslint .",

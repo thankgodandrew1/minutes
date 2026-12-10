@@ -9,6 +9,7 @@ dotenv.config({ path: '.env.local' });
 dotenv.config();
 const emailArg = process.argv.find((arg) => arg.startsWith('--email='));
 const email = emailArg?.slice('--email='.length).trim().toLowerCase();
+const check = process.argv.includes('--check');
 const recover = process.argv.includes('--recover');
 const reasonArg = process.argv.find((arg) => arg.startsWith('--reason='));
 const reason = reasonArg?.slice('--reason='.length).trim() || '';
@@ -16,10 +17,11 @@ if (
   !email ||
   !process.env.MONGODB_URI ||
   !process.env.DATABASE_NAME ||
-  (recover && reason.length < 12)
+  (recover && reason.length < 12) ||
+  (check && recover)
 ) {
   console.error(
-    'Usage: npm run operator:bootstrap -- --email=verified@example.com [--recover --reason="documented incident reason"]'
+    'Usage: npm run operator:bootstrap -- --email=verified@example.com [--check | --recover --reason="documented incident reason"]'
   );
   process.exit(1);
 }
@@ -36,66 +38,83 @@ try {
   const account = await db
     .collection('minutes_auth_users')
     .findOne({ email }, { projection: { _id: 1, emailVerified: 1 } });
-  if (!account?._id || account.emailVerified !== true)
-    throw new Error('Create and verify this Minutes account first.');
-  const userId = String(account._id);
   const grants = db.collection('minutes_operator_grants');
   const anyGrants = await grants.countDocuments({});
-  if (!recover && anyGrants)
-    throw new Error(
-      'Operators already exist. Use the operator console to grant access.'
+  if (check) {
+    console.log(
+      JSON.stringify(
+        {
+          database: process.env.DATABASE_NAME,
+          accountFound: !!account?._id,
+          emailVerified: account?.emailVerified === true,
+          operatorGrants: anyGrants,
+          readyForFirstOwner:
+            account?.emailVerified === true && anyGrants === 0,
+        },
+        null,
+        2
+      )
     );
-  if (recover && (await grants.findOne({ userId }))?.role !== 'owner')
-    throw new Error('Recovery can reset only an existing platform owner.');
-  const now = new Date();
-  const code = randomBytes(24).toString('base64url');
-  const hash = createHash('sha256').update(code).digest('hex');
-  const audit = db.collection('minutes_operator_audit');
-  await audit.insertOne({
-    id: randomUUID(),
-    at: now,
-    actorId: 'local-cli',
-    action: recover ? 'operator.emergency_recovery' : 'operator.bootstrap',
-    outcome: 'attempted',
-    targetType: 'operator',
-    targetId: userId,
-    reason,
-  });
-  await grants.updateOne(
-    { userId },
-    {
-      $set: {
-        email,
-        role: 'owner',
-        status: 'pending',
-        setupCodeHash: hash,
-        setupExpiresAt: new Date(Date.now() + 24 * 60 * 60_000),
-        totpSecret: null,
-        lastTotpStep: -1,
-        failedAttempts: 0,
-        lockedUntil: null,
-        grantedBy: 'local-cli',
-        updatedAt: now,
+  } else {
+    if (!account?._id || account.emailVerified !== true)
+      throw new Error('Create and verify this Minutes account first.');
+    const userId = String(account._id);
+    if (!recover && anyGrants)
+      throw new Error(
+        'Operators already exist. Use the operator console to grant access.'
+      );
+    if (recover && (await grants.findOne({ userId }))?.role !== 'owner')
+      throw new Error('Recovery can reset only an existing platform owner.');
+    const now = new Date();
+    const code = randomBytes(24).toString('base64url');
+    const hash = createHash('sha256').update(code).digest('hex');
+    const audit = db.collection('minutes_operator_audit');
+    await audit.insertOne({
+      id: randomUUID(),
+      at: now,
+      actorId: 'local-cli',
+      action: recover ? 'operator.emergency_recovery' : 'operator.bootstrap',
+      outcome: 'attempted',
+      targetType: 'operator',
+      targetId: userId,
+      reason,
+    });
+    await grants.updateOne(
+      { userId },
+      {
+        $set: {
+          email,
+          role: 'owner',
+          status: 'pending',
+          setupCodeHash: hash,
+          setupExpiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          totpSecret: null,
+          lastTotpStep: -1,
+          failedAttempts: 0,
+          lockedUntil: null,
+          grantedBy: 'local-cli',
+          updatedAt: now,
+        },
+        $setOnInsert: { userId, createdAt: now },
       },
-      $setOnInsert: { userId, createdAt: now },
-    },
-    { upsert: true }
-  );
-  await db.collection('minutes_operator_sessions').deleteMany({ userId });
-  await audit.insertOne({
-    id: randomUUID(),
-    at: new Date(),
-    actorId: 'local-cli',
-    action: recover ? 'operator.emergency_recovery' : 'operator.bootstrap',
-    outcome: 'succeeded',
-    targetType: 'operator',
-    targetId: userId,
-    reason,
-  });
-  console.log(
-    'Platform owner prepared. Sign in, open /operator, and complete authenticator setup.'
-  );
-  console.log(`One-time setup code (expires in 24 hours): ${code}`);
+      { upsert: true }
+    );
+    await db.collection('minutes_operator_sessions').deleteMany({ userId });
+    await audit.insertOne({
+      id: randomUUID(),
+      at: new Date(),
+      actorId: 'local-cli',
+      action: recover ? 'operator.emergency_recovery' : 'operator.bootstrap',
+      outcome: 'succeeded',
+      targetType: 'operator',
+      targetId: userId,
+      reason,
+    });
+    console.log(
+      'Platform owner prepared. Sign in, open /operator, and complete authenticator setup.'
+    );
+    console.log(`One-time setup code (expires in 24 hours): ${code}`);
+  }
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : 'Unable to provision operator.'
