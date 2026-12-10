@@ -26,7 +26,8 @@ export default function App({ Component, pageProps }: AppProps) {
     router.pathname.startsWith('/invite/') ||
     router.pathname.startsWith('/verify/') ||
     router.pathname === '/seal-key' ||
-    router.pathname === '/offline';
+    router.pathname === '/offline' ||
+    router.pathname === '/operator';
 
   return (
     <UserProvider>

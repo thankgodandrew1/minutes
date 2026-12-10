@@ -4,6 +4,8 @@
 
 A home for meeting minutes, decisions, and shared history. The pilot centers on one workflow: branches create records, headquarters reviews them, and authorized administrators choose the publication audience.
 
+Minutes service maintainers have a separate [operator console](docs/OPERATOR_CONSOLE.md) at `/operator` for platform health, metadata-only account and workspace support, incidents, recovery checks, feature controls and audited access. Platform roles do not grant access to private workspace content.
+
 ## Start the local pilot
 
 Use Node.js 22.18+; Node.js 24 is recommended.

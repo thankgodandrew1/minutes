@@ -22,6 +22,7 @@ import {
 } from '@/lib/minutes/attachments';
 import type { MinutesRecord, Workspace } from '@/lib/minutes/types';
 import { FavoriteError, parseCaption } from '@/lib/minutes/favorites';
+import { featureEnabled } from '@/lib/operator/flags';
 
 // Uploads stream straight into GridFS and downloads stream out, so neither is held in memory.
 export const config = { api: { bodyParser: false, responseLimit: false } };
@@ -184,6 +185,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const user = await authenticated(req, res);
     if (req.method === 'GET') return await download(req, res, user.id);
     if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); throw new HttpError(405, 'Method not allowed.'); }
+    if (!await featureEnabled('uploads')) throw new HttpError(503, 'Uploads are temporarily paused. Existing files remain available.');
     if (typeof req.query.recordId !== 'string' || req.query.recordId.length > 100) throw new HttpError(400, 'Invalid record.');
     // Every access check happens before any of the request body is read.
     const { workspace, member } = await scopedWorkspace(req.query.workspaceId, user.id);

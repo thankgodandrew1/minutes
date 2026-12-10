@@ -14,6 +14,7 @@ import type { Workspace } from '@/lib/minutes/types';
 import { isHeadquarters, membership } from '@/lib/minutes/permissions';
 import { DESCRIPTION_LIMIT, PRINT_COLOR_IDS, PRINT_COLORS, type PrintColor } from '@/lib/minutes/printColors';
 import { aiDraftingConfigured } from '@/lib/minutes/aiDraft';
+import { featureEnabled } from '@/lib/operator/flags';
 
 function descriptionField(value: unknown) {
   if (value === undefined || value === null) return '';
@@ -94,6 +95,7 @@ export default async function handler(
       return res.json({ workspace: workspaceForMember(updated, user.id) });
     }
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);
+    if (!await featureEnabled('new_workspaces')) throw new HttpError(503, 'New workspace creation is temporarily paused.');
     const name = stringField(req.body.name, 'workspace name', 100, true);
     const description = descriptionField(req.body.description);
     if (!['organization', 'group', 'personal'].includes(req.body.kind))

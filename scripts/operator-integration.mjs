@@ -1,0 +1,498 @@
+// Connected operator smoke test. Run only against a disposable minutes_operator_test_* database.
+import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { readdir, readFile, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { setServers } from 'node:dns';
+import dotenv from 'dotenv';
+import mongoose from 'mongoose';
+
+dotenv.config({ path: '.env.local' });
+const base = process.env.APP_BASE_URL || '';
+assert.equal(
+  new URL(base).hostname,
+  'localhost',
+  'Run only against localhost.'
+);
+assert.match(
+  process.env.DATABASE_NAME || '',
+  /^minutes_operator_test_[a-zA-Z0-9_]+$/,
+  'Use a disposable operator test database.'
+);
+assert.equal(process.env.AUTH_EMAIL_MODE, 'local', 'Use the local outbox.');
+if (process.env.MONGODB_DNS_SERVERS)
+  setServers(
+    process.env.MONGODB_DNS_SERVERS.split(',').map((part) => part.trim())
+  );
+const email = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
+const supportEmail = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
+const password = randomBytes(24).toString('base64url');
+const jar = new Map();
+const supportJar = new Map();
+let passed = 0;
+const pass = (name) => {
+  passed++;
+  console.log(`PASS ${name}`);
+};
+async function request(
+  route,
+  method = 'GET',
+  body,
+  origin = base,
+  cookieJar = jar
+) {
+  const response = await fetch(`${base}${route}`, {
+    method,
+    redirect: 'manual',
+    headers: {
+      Origin: origin,
+      Cookie: [...cookieJar]
+        .map(([key, value]) => `${key}=${value}`)
+        .join('; '),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  for (const cookie of response.headers.getSetCookie()) {
+    const pair = cookie.split(';')[0];
+    const at = pair.indexOf('=');
+    if (/Max-Age=0/i.test(cookie)) cookieJar.delete(pair.slice(0, at));
+    else cookieJar.set(pair.slice(0, at), pair.slice(at + 1));
+  }
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = null;
+  }
+  return { status: response.status, data, text };
+}
+async function verificationMail(forEmail = email) {
+  const directory = path.join(process.cwd(), '.local-mail');
+  for (const file of (await readdir(directory))
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .reverse()) {
+    const message = JSON.parse(
+      await readFile(path.join(directory, file), 'utf8')
+    );
+    if (
+      message.to === forEmail &&
+      message.subject === 'Verify your Minutes email'
+    )
+      return message;
+  }
+  throw new Error('Verification email was not saved.');
+}
+function totp(secret) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (const character of secret) {
+    value = (value << 5) | chars.indexOf(character);
+    bits += 5;
+    if (bits >= 8) bytes.push((value >>> (bits -= 8)) & 255);
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = createHmac('sha1', Buffer.from(bytes))
+    .update(counter)
+    .digest();
+  const offset = digest[digest.length - 1] & 15;
+  return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000)
+    .toString()
+    .padStart(6, '0');
+}
+await mongoose.connect(process.env.MONGODB_URI, {
+  dbName: process.env.DATABASE_NAME,
+  serverSelectionTimeoutMS: 10000,
+});
+let safeToDrop = false;
+try {
+  const db = mongoose.connection.db;
+  for (const { name } of await db
+    .listCollections({}, { nameOnly: true })
+    .toArray()) {
+    if (!name.startsWith('system.'))
+      assert.equal(
+        await db.collection(name).countDocuments({}),
+        0,
+        'Test database must be empty.'
+      );
+  }
+  assert.equal(
+    await db.collection('minutes_auth_users').estimatedDocumentCount(),
+    0,
+    'Test database must be empty.'
+  );
+  safeToDrop = true;
+  assert.equal((await request('/api/operator/console')).status, 401);
+  pass('anonymous operator API denied');
+  const signup = await request('/api/auth/sign-up/email', 'POST', {
+    name: 'Operator Test',
+    email,
+    password,
+    callbackURL: '/login?verified=1',
+  });
+  assert.equal(signup.status, 200, `Signup: ${signup.status}`);
+  const message = await verificationMail();
+  const link = new URL(message.text.match(/https?:\/\/\S+/)[0]);
+  assert.ok(
+    [200, 302].includes((await request(link.pathname + link.search)).status)
+  );
+  const login = await request('/api/auth/sign-in/email', 'POST', {
+    email,
+    password,
+  });
+  assert.equal(login.status, 200, `Login: ${login.status}`);
+  assert.equal((await request('/api/operator/console')).status, 403);
+  pass('verified non-operator denied');
+  const account = await db.collection('minutes_auth_users').findOne({ email });
+  const accountId = String(account?._id || '');
+  const authSession = await request('/api/auth/get-session');
+  assert.equal(
+    authSession.data?.user?.id,
+    accountId,
+    'The test client and direct database connection must use the same account.'
+  );
+  const bootstrap = spawnSync(
+    process.execPath,
+    ['scripts/operator-bootstrap.mjs', `--email=${email}`],
+    { cwd: process.cwd(), encoding: 'utf8' }
+  );
+  assert.equal(bootstrap.status, 0, `Bootstrap: ${bootstrap.stderr}`);
+  const setupCode = bootstrap.stdout.match(
+    /One-time setup code \(expires in 24 hours\): ([A-Za-z0-9_-]+)/
+  )?.[1];
+  assert.ok(setupCode, 'Bootstrap must return a one-time code.');
+  assert.equal(
+    await db
+      .collection('minutes_operator_grants')
+      .countDocuments({ userId: accountId }),
+    1
+  );
+  const pendingAccess = await request('/api/operator/access');
+  assert.equal(
+    pendingAccess.status,
+    200,
+    `Pending access: ${pendingAccess.status} ${pendingAccess.data?.error || ''}`
+  );
+  assert.equal(pendingAccess.data.status, 'pending');
+  assert.equal(
+    (
+      await request('/api/operator/access', 'POST', {
+        action: 'begin',
+        setupCode: 'wrong',
+      })
+    ).status,
+    403
+  );
+  const begin = await request('/api/operator/access', 'POST', {
+    action: 'begin',
+    setupCode,
+  });
+  assert.equal(
+    begin.status,
+    200,
+    `Begin: ${begin.status} ${begin.data?.error || ''}`
+  );
+  assert.match(begin.data.secret, /^[A-Z2-7]{32}$/);
+  const resumed = await request('/api/operator/access', 'POST', {
+    action: 'begin',
+    setupCode,
+  });
+  assert.equal(resumed.data.secret, begin.data.secret);
+  assert.equal((await request('/api/operator/console')).status, 403); // pending enrollment
+  const complete = await request('/api/operator/access', 'POST', {
+    action: 'complete',
+    code: totp(begin.data.secret),
+  });
+  assert.equal(
+    complete.status,
+    200,
+    `Complete: ${complete.status} ${complete.data?.error || ''}`
+  );
+  assert.equal((await request('/api/operator/access')).data.verified, true);
+  pass('one-time setup and second verification');
+  const overview = await request('/api/operator/console?section=overview');
+  assert.equal(overview.status, 200, `Overview: ${overview.status}`);
+  assert.equal(overview.data.summary.accounts, 1);
+  assert.ok(
+    !overview.text.includes(password) &&
+      !overview.text.includes(begin.data.secret)
+  );
+  pass('metadata-only overview');
+  const supportSignup = await request(
+    '/api/auth/sign-up/email',
+    'POST',
+    {
+      name: 'Support Test',
+      email: supportEmail,
+      password,
+      callbackURL: '/login?verified=1',
+    },
+    base,
+    supportJar
+  );
+  assert.equal(
+    supportSignup.status,
+    200,
+    `Support signup: ${supportSignup.status}`
+  );
+  const supportMessage = await verificationMail(supportEmail);
+  const supportLink = new URL(supportMessage.text.match(/https?:\/\/\S+/)[0]);
+  assert.ok(
+    [200, 302].includes(
+      (
+        await request(
+          supportLink.pathname + supportLink.search,
+          'GET',
+          undefined,
+          base,
+          supportJar
+        )
+      ).status
+    )
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/auth/sign-in/email',
+        'POST',
+        { email: supportEmail, password },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  const supportAccount = await db
+    .collection('minutes_auth_users')
+    .findOne({ email: supportEmail });
+  const supportId = String(supportAccount?._id || '');
+  const granted = await request(
+    '/api/operator/console?section=operators',
+    'POST',
+    { action: 'grant', email: supportEmail, role: 'support' }
+  );
+  assert.equal(
+    granted.status,
+    200,
+    `Grant: ${granted.status} ${granted.data?.error || ''}`
+  );
+  assert.ok(granted.data.setupCode);
+  const supportBegin = await request(
+    '/api/operator/access',
+    'POST',
+    { action: 'begin', setupCode: granted.data.setupCode },
+    base,
+    supportJar
+  );
+  assert.equal(
+    supportBegin.status,
+    200,
+    `Support begin: ${supportBegin.status}`
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/access',
+        'POST',
+        { action: 'complete', code: totp(supportBegin.data.secret) },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=operators',
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=flags',
+        'PATCH',
+        { key: 'uploads', enabled: false, reason: 'Denied fixture' },
+        base,
+        supportJar
+      )
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'POST',
+        { title: 'Support fixture', note: 'Support may write cases.' },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  pass('support role can handle cases but not platform controls');
+  const roleChange = await request(
+    '/api/operator/console?section=operators',
+    'PATCH',
+    {
+      id: supportId,
+      action: 'role',
+      role: 'auditor',
+      reason: 'Fixture permission change',
+    }
+  );
+  assert.equal(
+    roleChange.status,
+    200,
+    `Role change: ${roleChange.status} ${roleChange.data?.error || ''}`
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).status,
+    428
+  );
+  assert.equal(
+    await db
+      .collection('minutes_operator_sessions')
+      .countDocuments({ userId: supportId }),
+    0
+  );
+  assert.equal(
+    (
+      await request('/api/operator/console?section=operators', 'PATCH', {
+        id: supportId,
+        action: 'disable',
+        reason: 'Fixture access removal',
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (await request('/api/operator/access', 'GET', undefined, base, supportJar))
+      .status,
+    403
+  );
+  pass('role change and disable revoke operator access');
+  const caseCreated = await request(
+    '/api/operator/console?section=cases',
+    'POST',
+    { title: 'Test case', note: 'Fixture note', priority: 'normal' }
+  );
+  assert.equal(
+    caseCreated.status,
+    200,
+    `Case: ${caseCreated.status} ${caseCreated.data?.error || ''}`
+  );
+  assert.equal(
+    (await request('/api/operator/console?section=cases')).data.rows[0].title,
+    'Test case'
+  );
+  pass('support case persisted');
+  const incident = await request(
+    '/api/operator/console?section=incidents',
+    'POST',
+    { title: 'Test incident', note: 'Fixture timeline', severity: 'minor' }
+  );
+  assert.equal(
+    incident.status,
+    200,
+    `Incident: ${incident.status} ${incident.data?.error || ''}`
+  );
+  pass('incident persisted');
+  assert.equal(
+    (
+      await request('/api/operator/console?section=flags', 'PATCH', {
+        key: 'new_workspaces',
+        enabled: false,
+        reason: 'Fixture pause',
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request('/api/minutes/workspaces', 'POST', {
+        name: 'Blocked fixture',
+        kind: 'personal',
+      })
+    ).status,
+    503
+  );
+  assert.equal(
+    (
+      await request('/api/operator/console?section=flags', 'PATCH', {
+        key: 'new_workspaces',
+        enabled: true,
+        reason: 'Fixture resume',
+      })
+    ).status,
+    200
+  );
+  pass('feature switch enforced in product API');
+  const deniedOrigin = await request(
+    '/api/operator/console?section=cases',
+    'POST',
+    { title: 'No', note: 'No' },
+    'https://foreign.example'
+  );
+  assert.equal(deniedOrigin.status, 403);
+  pass('cross-origin operator mutation denied');
+  assert.ok(
+    (await db
+      .collection('minutes_operator_audit')
+      .countDocuments({ outcome: 'succeeded' })) >= 4
+  );
+  pass('platform actions audited');
+  const revoke = await request(
+    '/api/operator/console?section=accounts',
+    'POST',
+    {
+      action: 'revoke_sessions',
+      id: accountId,
+      reason: 'Fixture session revocation',
+    }
+  );
+  assert.equal(revoke.status, 200, `Revoke: ${revoke.status}`);
+  assert.equal((await request('/api/operator/console')).status, 401);
+  pass('session revocation takes effect');
+} finally {
+  // Atlas shared-tier credentials may not permit dropDatabase. Empty only this freshly verified test database.
+  if (safeToDrop) {
+    for (const collection of await mongoose.connection.db
+      .listCollections({}, { nameOnly: true })
+      .toArray()) {
+      if (!collection.name.startsWith('system.'))
+        await mongoose.connection.db.collection(collection.name).deleteMany({});
+    }
+  }
+  await mongoose.disconnect();
+  const directory = path.join(process.cwd(), '.local-mail');
+  for (const file of await readdir(directory).catch(() => [])) {
+    if (!file.endsWith('.json')) continue;
+    const name = path.join(directory, file);
+    const message = JSON.parse(await readFile(name, 'utf8'));
+    if (message.to === email || message.to === supportEmail) await unlink(name);
+  }
+}
+console.log(`${passed} connected operator checks passed.`);

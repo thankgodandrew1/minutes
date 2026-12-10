@@ -6,6 +6,7 @@ import { workspaceForMember } from '@/lib/minutes/spaces';
 import { recordAudit } from '@/lib/minutes/audit';
 import { AI_DRAFT_SCHEMA, AI_DRAFTS_PER_HOUR, AI_NOTES_LIMIT, aiDraftingConfigured, cleanDraft, draftSystemPrompt } from '@/lib/minutes/aiDraft';
 import type { Member } from '@/lib/minutes/types';
+import { featureEnabled } from '@/lib/operator/flags';
 
 const MODEL = 'claude-opus-5-5';
 let client: Anthropic | null = null;
@@ -34,6 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const user = await authenticated(req, res);
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+    if (!await featureEnabled('ai_drafting')) throw new HttpError(503, 'AI drafting is temporarily paused. Your notes remain in the editor.');
     const { workspace, member } = await scopedWorkspace(req.body?.workspaceId, user.id);
     if (!workspace.aiDrafting) throw new HttpError(403, 'AI drafting is turned off for this workspace. The owner can turn it on in Workspace settings.');
     if (!canWriteSomewhere(member)) throw new HttpError(403, 'Only people who can write records can draft them.');
