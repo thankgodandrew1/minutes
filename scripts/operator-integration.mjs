@@ -28,6 +28,8 @@ if (process.env.MONGODB_DNS_SERVERS)
 const email = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
 const supportEmail = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
 const password = randomBytes(24).toString('base64url');
+const operatorPassword = randomBytes(24).toString('base64url');
+const supportOperatorPassword = randomBytes(24).toString('base64url');
 const jar = new Map();
 const supportJar = new Map();
 let passed = 0;
@@ -69,24 +71,7 @@ async function request(
   }
   return { status: response.status, data, text };
 }
-async function verificationMail(forEmail = email) {
-  const directory = path.join(process.cwd(), '.local-mail');
-  for (const file of (await readdir(directory))
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .reverse()) {
-    const message = JSON.parse(
-      await readFile(path.join(directory, file), 'utf8')
-    );
-    if (
-      message.to === forEmail &&
-      message.subject === 'Verify your Minutes email'
-    )
-      return message;
-  }
-  throw new Error('Verification email was not saved.');
-}
-function totp(secret) {
+function totp(secret, stepOffset = 0) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = 0;
   let value = 0;
@@ -97,7 +82,7 @@ function totp(secret) {
     if (bits >= 8) bytes.push((value >>> (bits -= 8)) & 255);
   }
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + stepOffset));
   const digest = createHmac('sha1', Buffer.from(bytes))
     .update(counter)
     .digest();
@@ -138,19 +123,20 @@ try {
     callbackURL: '/login?verified=1',
   });
   assert.equal(signup.status, 200, `Signup: ${signup.status}`);
-  const message = await verificationMail();
-  const link = new URL(message.text.match(/https?:\/\/\S+/)[0]);
-  assert.ok(
-    [200, 302].includes((await request(link.pathname + link.search)).status)
+  assert.ok(signup.data?.user?.id, `Signup did not create an account: ${signup.text}`);
+  const account = await db.collection('minutes_auth_users').findOne({ email });
+  assert.ok(account?._id);
+  await db.collection('minutes_auth_users').updateOne(
+    { _id: account._id },
+    { $set: { emailVerified: true } }
   );
   const login = await request('/api/auth/sign-in/email', 'POST', {
     email,
     password,
   });
   assert.equal(login.status, 200, `Login: ${login.status}`);
-  assert.equal((await request('/api/operator/console')).status, 403);
-  pass('verified non-operator denied');
-  const account = await db.collection('minutes_auth_users').findOne({ email });
+  assert.equal((await request('/api/operator/console')).status, 401);
+  pass('regular Minutes sign-in does not unlock operator access');
   const accountId = String(account?._id || '');
   const authSession = await request('/api/auth/get-session');
   assert.equal(
@@ -180,11 +166,12 @@ try {
     200,
     `Pending access: ${pendingAccess.status} ${pendingAccess.data?.error || ''}`
   );
-  assert.equal(pendingAccess.data.status, 'pending');
+  assert.equal(pendingAccess.data.authenticated, false);
   assert.equal(
     (
       await request('/api/operator/access', 'POST', {
         action: 'begin',
+        email,
         setupCode: 'wrong',
       })
     ).status,
@@ -192,6 +179,7 @@ try {
   );
   const begin = await request('/api/operator/access', 'POST', {
     action: 'begin',
+    email,
     setupCode,
   });
   assert.equal(
@@ -202,12 +190,16 @@ try {
   assert.match(begin.data.secret, /^[A-Z2-7]{32}$/);
   const resumed = await request('/api/operator/access', 'POST', {
     action: 'begin',
+    email,
     setupCode,
   });
   assert.equal(resumed.data.secret, begin.data.secret);
-  assert.equal((await request('/api/operator/console')).status, 403); // pending enrollment
+  assert.equal((await request('/api/operator/console')).status, 401);
   const complete = await request('/api/operator/access', 'POST', {
     action: 'complete',
+    email,
+    setupCode,
+    password: operatorPassword,
     code: totp(begin.data.secret),
   });
   assert.equal(
@@ -215,16 +207,54 @@ try {
     200,
     `Complete: ${complete.status} ${complete.data?.error || ''}`
   );
-  assert.equal((await request('/api/operator/access')).data.verified, true);
-  pass('one-time setup and second verification');
+  assert.equal(
+    (await request('/api/operator/access')).data.authenticated,
+    true
+  );
+  pass('one-time setup creates separate operator credentials');
   const overview = await request('/api/operator/console?section=overview');
   assert.equal(overview.status, 200, `Overview: ${overview.status}`);
   assert.equal(overview.data.summary.accounts, 1);
   assert.ok(
     !overview.text.includes(password) &&
+      !overview.text.includes(operatorPassword) &&
       !overview.text.includes(begin.data.secret)
   );
   pass('metadata-only overview');
+  assert.equal(
+    (await request('/api/operator/access', 'POST', { action: 'logout' }))
+      .status,
+    200
+  );
+  assert.equal((await request('/api/operator/console')).status, 401);
+  assert.equal(
+    (await request('/api/auth/get-session')).data?.user?.id,
+    accountId
+  );
+  assert.equal(
+    (
+      await request('/api/operator/access', 'POST', {
+        action: 'login',
+        email,
+        password,
+        code: totp(begin.data.secret, 1),
+      })
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await request('/api/operator/access', 'POST', {
+        action: 'login',
+        email,
+        password: operatorPassword,
+        code: totp(begin.data.secret, 1),
+      })
+    ).status,
+    200
+  );
+  assert.equal((await request('/api/operator/console')).status, 200);
+  pass('operator password and authenticator are separate from product sign-in');
   const supportSignup = await request(
     '/api/auth/sign-up/email',
     'POST',
@@ -242,20 +272,13 @@ try {
     200,
     `Support signup: ${supportSignup.status}`
   );
-  const supportMessage = await verificationMail(supportEmail);
-  const supportLink = new URL(supportMessage.text.match(/https?:\/\/\S+/)[0]);
-  assert.ok(
-    [200, 302].includes(
-      (
-        await request(
-          supportLink.pathname + supportLink.search,
-          'GET',
-          undefined,
-          base,
-          supportJar
-        )
-      ).status
-    )
+  const supportAccount = await db
+    .collection('minutes_auth_users')
+    .findOne({ email: supportEmail });
+  assert.ok(supportAccount?._id);
+  await db.collection('minutes_auth_users').updateOne(
+    { _id: supportAccount._id },
+    { $set: { emailVerified: true } }
   );
   assert.equal(
     (
@@ -269,9 +292,6 @@ try {
     ).status,
     200
   );
-  const supportAccount = await db
-    .collection('minutes_auth_users')
-    .findOne({ email: supportEmail });
   const supportId = String(supportAccount?._id || '');
   const granted = await request(
     '/api/operator/console?section=operators',
@@ -287,7 +307,7 @@ try {
   const supportBegin = await request(
     '/api/operator/access',
     'POST',
-    { action: 'begin', setupCode: granted.data.setupCode },
+    { action: 'begin', email: supportEmail, setupCode: granted.data.setupCode },
     base,
     supportJar
   );
@@ -301,7 +321,13 @@ try {
       await request(
         '/api/operator/access',
         'POST',
-        { action: 'complete', code: totp(supportBegin.data.secret) },
+        {
+          action: 'complete',
+          email: supportEmail,
+          setupCode: granted.data.setupCode,
+          password: supportOperatorPassword,
+          code: totp(supportBegin.data.secret),
+        },
         base,
         supportJar
       )
@@ -370,7 +396,7 @@ try {
         supportJar
       )
     ).status,
-    428
+    401
   );
   assert.equal(
     await db
@@ -390,8 +416,8 @@ try {
   );
   assert.equal(
     (await request('/api/operator/access', 'GET', undefined, base, supportJar))
-      .status,
-    403
+      .data.authenticated,
+    false
   );
   pass('role change and disable revoke operator access');
   const caseCreated = await request(
@@ -457,7 +483,14 @@ try {
     'https://foreign.example'
   );
   assert.equal(deniedOrigin.status, 403);
-  pass('cross-origin operator mutation denied');
+  const deniedLoginOrigin = await request(
+    '/api/operator/access',
+    'POST',
+    { action: 'login', email, password: operatorPassword, code: '000000' },
+    'https://foreign.example'
+  );
+  assert.equal(deniedLoginOrigin.status, 403);
+  pass('cross-origin operator login and mutation denied');
   assert.ok(
     (await db
       .collection('minutes_operator_audit')
@@ -474,8 +507,15 @@ try {
     }
   );
   assert.equal(revoke.status, 200, `Revoke: ${revoke.status}`);
+  assert.ok(!(await request('/api/auth/get-session')).data?.user);
+  assert.equal((await request('/api/operator/console')).status, 200);
+  assert.equal(
+    (await request('/api/operator/access', 'POST', { action: 'logout' }))
+      .status,
+    200
+  );
   assert.equal((await request('/api/operator/console')).status, 401);
-  pass('session revocation takes effect');
+  pass('product and operator sessions are independent');
 } finally {
   // Atlas shared-tier credentials may not permit dropDatabase. Empty only this freshly verified test database.
   if (safeToDrop) {

@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { apiError, HttpError, methodNotAllowed } from '@/lib/minutes/server';
+import { connectToDatabase } from '@/utils/db';
 import {
-  operatorIdentity,
+  assertOperatorOrigin,
+  auditOperator,
+  currentOperator,
+  limitOperatorAttempt,
   operatorCookie,
   setOperatorCookie,
-  auditOperator,
 } from '@/lib/operator/server';
 import { OperatorGrant, OperatorSession } from '@/models/MinutesOperator';
 import {
@@ -15,9 +18,24 @@ import {
   matchingTotpStep,
   newTotpSecret,
 } from '@/lib/operator/totp';
+import {
+  hashOperatorPassword,
+  validOperatorPassword,
+  verifyOperatorPassword,
+} from '@/lib/operator/password';
 
 const selectPrivate =
-  '+totpSecret +setupCodeHash +setupExpiresAt +lastTotpStep +failedAttempts +lockedUntil';
+  '+passwordHash +totpSecret +setupCodeHash +setupExpiresAt +lastTotpStep +failedAttempts +lockedUntil';
+
+function emailOf(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    value.length > 320 ||
+    !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())
+  )
+    throw new HttpError(400, 'Enter a valid operator email.');
+  return value.trim().toLowerCase();
+}
 
 async function failure(userId: string) {
   const grant = await OperatorGrant.findOneAndUpdate(
@@ -37,12 +55,36 @@ async function failure(userId: string) {
     );
 }
 
-async function verifyCode(userId: string, code: unknown) {
-  const grant = await OperatorGrant.findOne({ userId }).select(selectPrivate);
-  if (!grant?.totpSecret)
-    throw new HttpError(403, 'Set up an authenticator first.');
+function assertUnlocked(grant: { lockedUntil?: Date | null }) {
   if (grant.lockedUntil && grant.lockedUntil > new Date())
     throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+}
+
+async function pendingGrant(email: string, setupCode: unknown) {
+  const grant = await OperatorGrant.findOne({ email }).select(selectPrivate);
+  if (grant) assertUnlocked(grant);
+  if (
+    !grant ||
+    grant.status !== 'pending' ||
+    typeof setupCode !== 'string' ||
+    !grant.setupCodeHash ||
+    !grant.setupExpiresAt ||
+    grant.setupExpiresAt < new Date() ||
+    hashToken(setupCode) !== grant.setupCodeHash
+  ) {
+    if (grant) await failure(grant.userId);
+    throw new HttpError(403, 'Invalid or expired operator setup code.');
+  }
+  return grant;
+}
+
+async function verifiedStep(
+  grant: InstanceType<typeof OperatorGrant>,
+  code: unknown,
+  changes: Record<string, unknown> = {}
+) {
+  if (!grant.totpSecret)
+    throw new HttpError(403, 'Set up an authenticator first.');
   const step = matchingTotpStep(
     decryptSecret(grant.totpSecret),
     code,
@@ -50,24 +92,25 @@ async function verifyCode(userId: string, code: unknown) {
     grant.lastTotpStep
   );
   if (step === null) {
-    await failure(userId);
-    throw new HttpError(403, 'Invalid authenticator code.');
+    await failure(grant.userId);
+    throw new HttpError(403, 'Invalid operator credentials.');
   }
   const updated = await OperatorGrant.findOneAndUpdate(
     {
-      userId,
+      userId: grant.userId,
+      status: grant.status,
       lastTotpStep: { $lt: step },
-      status: { $in: ['pending', 'active'] },
+      ...(grant.status === 'pending'
+        ? { setupCodeHash: grant.setupCodeHash }
+        : {}),
     },
     {
       $set: {
         lastTotpStep: step,
         failedAttempts: 0,
         lockedUntil: null,
-        status: 'active',
-        setupCodeHash: null,
-        setupExpiresAt: null,
         updatedAt: new Date(),
+        ...changes,
       },
     },
     { new: true }
@@ -77,6 +120,19 @@ async function verifyCode(userId: string, code: unknown) {
       409,
       'That code was already used. Wait for the next code.'
     );
+  return updated;
+}
+
+async function issueSession(res: NextApiResponse, userId: string) {
+  const token = randomBytes(32).toString('base64url');
+  await OperatorSession.create({
+    tokenHash: hashToken(token),
+    userId,
+    kind: 'independent',
+    createdAt: new Date(),
+    expiresAt: new Date(Date.now() + 20 * 60_000),
+  });
+  setOperatorCookie(res, token);
 }
 
 export default async function handler(
@@ -85,59 +141,43 @@ export default async function handler(
 ) {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const { user, authSessionId, grant } = await operatorIdentity(req, res);
     if (req.method === 'GET') {
-      const token = operatorCookie(req);
-      const verified =
-        grant.status === 'active' &&
-        /^[A-Za-z0-9_-]{43}$/.test(token) &&
-        !!(await OperatorSession.exists({
-          tokenHash: hashToken(token),
-          userId: user.id,
-          authSessionId,
-          expiresAt: { $gt: new Date() },
-        }));
-      return res.json({ status: grant.status, role: grant.role, verified });
+      const operator = await currentOperator(req);
+      return res.json(
+        operator
+          ? { authenticated: true, role: operator.role, email: operator.email }
+          : { authenticated: false }
+      );
     }
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST']);
+    assertOperatorOrigin(req);
     const action = req.body?.action;
     if (action === 'logout') {
       const token = operatorCookie(req);
-      if (token)
-        await OperatorSession.deleteOne({
-          tokenHash: hashToken(token),
-          userId: user.id,
-        });
+      if (token) {
+        await connectToDatabase();
+        await OperatorSession.deleteOne({ tokenHash: hashToken(token) });
+      }
       setOperatorCookie(res, null);
       return res.json({ ok: true });
     }
-    if (grant.lockedUntil && grant.lockedUntil > new Date())
-      throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    if (!['begin', 'complete', 'login'].includes(action))
+      throw new HttpError(400, 'Unknown operator action.');
+    await limitOperatorAttempt(req);
+    const email = emailOf(req.body?.email);
     if (action === 'begin') {
-      if (grant.status !== 'pending')
-        throw new HttpError(409, 'Enrollment is unavailable.');
-      const setupCode = req.body?.setupCode;
-      if (
-        typeof setupCode !== 'string' ||
-        !grant.setupCodeHash ||
-        !grant.setupExpiresAt ||
-        grant.setupExpiresAt < new Date() ||
-        hashToken(setupCode) !== grant.setupCodeHash
-      ) {
-        await failure(user.id);
-        throw new HttpError(403, 'Invalid or expired setup code.');
-      }
+      const grant = await pendingGrant(email, req.body?.setupCode);
       let secret = grant.totpSecret
         ? decryptSecret(grant.totpSecret)
         : newTotpSecret();
       if (!grant.totpSecret) {
         const updated = await OperatorGrant.updateOne(
-          { userId: user.id, status: 'pending', totpSecret: null },
+          { userId: grant.userId, status: 'pending', totpSecret: null },
           { $set: { totpSecret: encryptSecret(secret), updatedAt: new Date() } }
         );
         if (!updated.matchedCount) {
           const latest = await OperatorGrant.findOne({
-            userId: user.id,
+            userId: grant.userId,
             status: 'pending',
           }).select('+totpSecret');
           if (!latest?.totpSecret)
@@ -146,41 +186,61 @@ export default async function handler(
         }
       }
       await auditOperator(
-        user.id,
+        grant.userId,
         'operator.enrollment_started',
         'succeeded',
         'operator',
-        user.id
+        grant.userId
       );
-      const uri = `otpauth://totp/${encodeURIComponent(`Minutes Operator:${user.email}`)}?secret=${secret}&issuer=${encodeURIComponent('Minutes Operator')}&algorithm=SHA1&digits=6&period=30`;
+      const uri = `otpauth://totp/${encodeURIComponent(`Minutes Operator:${email}`)}?secret=${secret}&issuer=${encodeURIComponent('Minutes Operator')}&algorithm=SHA1&digits=6&period=30`;
       return res.json({ secret, uri });
     }
-    if (action !== 'complete' && action !== 'verify')
-      throw new HttpError(400, 'Unknown action.');
-    if (action === 'complete' && grant.status !== 'pending')
-      throw new HttpError(409, 'Enrollment is already complete.');
-    if (action === 'verify' && grant.status !== 'active')
-      throw new HttpError(403, 'Complete enrollment first.');
-    await verifyCode(user.id, req.body?.code);
-    const token = randomBytes(32).toString('base64url');
-    await OperatorSession.create({
-      tokenHash: hashToken(token),
-      userId: user.id,
-      authSessionId,
-      createdAt: new Date(),
-      expiresAt: new Date(Date.now() + 20 * 60_000),
-    });
-    setOperatorCookie(res, token);
+    if (action === 'complete') {
+      const grant = await pendingGrant(email, req.body?.setupCode);
+      if (!validOperatorPassword(req.body?.password))
+        throw new HttpError(
+          400,
+          'Use an operator password between 14 and 128 characters.'
+        );
+      const passwordHash = await hashOperatorPassword(req.body.password);
+      await verifiedStep(grant, req.body?.code, {
+        passwordHash,
+        status: 'active',
+        setupCodeHash: null,
+        setupExpiresAt: null,
+      });
+      await auditOperator(
+        grant.userId,
+        'operator.enrollment_completed',
+        'succeeded',
+        'operator',
+        grant.userId
+      );
+      await issueSession(res, grant.userId);
+      return res.json({ ok: true });
+    }
+    const grant = await OperatorGrant.findOne({
+      email,
+      status: 'active',
+    }).select(selectPrivate);
+    if (!grant) throw new HttpError(403, 'Invalid operator credentials.');
+    assertUnlocked(grant);
+    if (
+      !(await verifyOperatorPassword(req.body?.password, grant.passwordHash))
+    ) {
+      await failure(grant.userId);
+      throw new HttpError(403, 'Invalid operator credentials.');
+    }
+    await verifiedStep(grant, req.body?.code);
     await auditOperator(
-      user.id,
-      action === 'complete'
-        ? 'operator.enrollment_completed'
-        : 'operator.step_up',
+      grant.userId,
+      'operator.login',
       'succeeded',
       'operator',
-      user.id
+      grant.userId
     );
-    return res.json({ ok: true, role: grant.role, verified: true });
+    await issueSession(res, grant.userId);
+    return res.json({ ok: true });
   } catch (error) {
     return apiError(res, error);
   }

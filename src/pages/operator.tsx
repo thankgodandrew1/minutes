@@ -21,7 +21,8 @@ import {
 } from 'react-icons/fi';
 
 type Role = 'owner' | 'operations' | 'support' | 'auditor';
-type Access = { status: 'pending' | 'active'; role: Role; verified: boolean };
+type Access =
+  { authenticated: false } | { authenticated: true; role: Role; email: string };
 type Section =
   | 'overview'
   | 'workspaces'
@@ -71,8 +72,19 @@ async function call(path: string, method = 'GET', body?: object) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
-    throw new Error(data.error || `Request failed (${response.status}).`);
+    throw new RequestError(
+      data.error || `Request failed (${response.status}).`,
+      response.status
+    );
   return data;
+}
+class RequestError extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+  }
 }
 const when = (value: unknown) =>
   value ? new Date(String(value)).toLocaleString() : '—';
@@ -81,6 +93,10 @@ const number = (value: unknown) => Number(value || 0).toLocaleString();
 export default function OperatorPage() {
   const [access, setAccess] = useState<Access | null>(null);
   const [accessError, setAccessError] = useState('');
+  const [accessMode, setAccessMode] = useState<'login' | 'setup'>('login');
+  const [operatorEmail, setOperatorEmail] = useState('');
+  const [operatorPassword, setOperatorPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -123,7 +139,7 @@ export default function OperatorPage() {
   }, [refreshAccess]);
 
   const refresh = useCallback(async () => {
-    if (!access?.verified) return;
+    if (!access?.authenticated) return;
     setLoading(true);
     setError('');
     try {
@@ -139,7 +155,7 @@ export default function OperatorPage() {
     } finally {
       setLoading(false);
     }
-  }, [access?.verified, section, page, q]);
+  }, [access?.authenticated, section, page, q]);
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -178,22 +194,37 @@ export default function OperatorPage() {
   }
   async function accessAction(
     event: FormEvent,
-    action: 'begin' | 'complete' | 'verify'
+    action: 'begin' | 'complete' | 'login'
   ) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
+      if (action === 'complete' && operatorPassword !== confirmPassword)
+        throw new Error('Operator passwords do not match.');
       const result = await call(
         '/api/operator/access',
         'POST',
-        action === 'begin' ? { action, setupCode } : { action, code }
+        action === 'begin'
+          ? { action, email: operatorEmail, setupCode }
+          : action === 'complete'
+            ? {
+                action,
+                email: operatorEmail,
+                setupCode,
+                password: operatorPassword,
+                code,
+              }
+            : { action, email: operatorEmail, password: operatorPassword, code }
       );
       if (action === 'begin') {
         setTotpSecret(result.secret);
         setTotpUri(result.uri);
       } else {
         setCode('');
+        setOperatorPassword('');
+        setConfirmPassword('');
+        setSetupCode('');
         setTotpSecret('');
         setTotpUri('');
         await refreshAccess();
@@ -204,8 +235,6 @@ export default function OperatorPage() {
       setBusy(false);
     }
   }
-  const canSupport = access?.role !== 'auditor';
-  const canOperate = access?.role === 'owner' || access?.role === 'operations';
 
   if (accessError || !access)
     return (
@@ -219,27 +248,75 @@ export default function OperatorPage() {
           <FiLock size={28} />
           <h1>Minutes operator</h1>
           <p>{accessError || 'Checking your access…'}</p>
-          <Link href="/">Return to Minutes</Link>
+          {accessError && <button onClick={refreshAccess}>Try again</button>}
+          {accessError && <Link href="/">Return to Minutes</Link>}
         </div>
       </div>
     );
-  if (!access.verified)
+  if (!access.authenticated)
     return (
       <div className="op-entry">
         <Head>
-          <title>Verify operator access · Minutes</title>
+          <title>Operator sign in · Minutes</title>
           <link rel="stylesheet" href="/operator.css" />
           <meta name="robots" content="noindex,nofollow" />
         </Head>
         <div className="op-access-card">
           <FiShield size={30} />
-          <h1>Operator verification</h1>
+          <h1>
+            {accessMode === 'setup'
+              ? 'Set up operator access'
+              : 'Operator sign in'}
+          </h1>
           <p>
-            Platform access is separate from your workspace role. Enter a fresh
-            authenticator code to continue.
+            Use your operator credentials. This sign-in is separate from your
+            Minutes account.
           </p>
-          {access.status === 'pending' && !totpSecret && (
-            <form onSubmit={(event) => accessAction(event, 'begin')}>
+          <div className="op-auth-switch">
+            <button
+              type="button"
+              aria-pressed={accessMode === 'login'}
+              onClick={() => {
+                setAccessMode('login');
+                setError('');
+              }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              aria-pressed={accessMode === 'setup'}
+              onClick={() => {
+                setAccessMode('setup');
+                setError('');
+              }}
+            >
+              First-time setup
+            </button>
+          </div>
+          <form
+            onSubmit={(event) =>
+              accessAction(
+                event,
+                accessMode === 'login'
+                  ? 'login'
+                  : totpSecret
+                    ? 'complete'
+                    : 'begin'
+              )
+            }
+          >
+            <label>
+              Operator email
+              <input
+                type="email"
+                value={operatorEmail}
+                onChange={(event) => setOperatorEmail(event.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
+            {accessMode === 'setup' && (
               <label>
                 One-time setup code
                 <input
@@ -249,48 +326,71 @@ export default function OperatorPage() {
                   required
                 />
               </label>
-              <button disabled={busy}>Start authenticator setup</button>
-            </form>
-          )}
-          {totpSecret && (
-            <div className="op-setup">
-              <p>
-                Add this key to your authenticator app. Keep it private; it is
-                shown only during setup.
-              </p>
-              <code>{totpSecret}</code>
-              <a href={totpUri}>Open authenticator app</a>
-            </div>
-          )}
-          {(access.status === 'active' || !!totpSecret) && (
-            <form
-              onSubmit={(event) =>
-                accessAction(
-                  event,
-                  access.status === 'pending' ? 'complete' : 'verify'
-                )
-              }
-            >
-              <label>
-                Six-digit code
-                <input
-                  value={code}
-                  onChange={(event) =>
-                    setCode(event.target.value.replace(/\D/g, '').slice(0, 6))
-                  }
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  autoComplete="one-time-code"
-                  required
-                />
-              </label>
-              <button disabled={busy}>
-                {access.status === 'pending'
-                  ? 'Complete setup'
-                  : 'Enter console'}
-              </button>
-            </form>
-          )}
+            )}
+            {totpSecret && accessMode === 'setup' && (
+              <div className="op-setup">
+                <p>Add this private key to your authenticator app.</p>
+                <code>{totpSecret}</code>
+                <a href={totpUri}>Open authenticator app</a>
+              </div>
+            )}
+            {(accessMode === 'login' || !!totpSecret) && (
+              <>
+                <label>
+                  Operator password
+                  <input
+                    type="password"
+                    value={operatorPassword}
+                    onChange={(event) =>
+                      setOperatorPassword(event.target.value)
+                    }
+                    autoComplete={
+                      accessMode === 'login'
+                        ? 'current-password'
+                        : 'new-password'
+                    }
+                    minLength={accessMode === 'setup' ? 14 : undefined}
+                    required
+                  />
+                </label>
+                {accessMode === 'setup' && (
+                  <label>
+                    Confirm operator password
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(event) =>
+                        setConfirmPassword(event.target.value)
+                      }
+                      autoComplete="new-password"
+                      minLength={14}
+                      required
+                    />
+                  </label>
+                )}
+                <label>
+                  Six-digit authenticator code
+                  <input
+                    value={code}
+                    onChange={(event) =>
+                      setCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    autoComplete="one-time-code"
+                    required
+                  />
+                </label>
+              </>
+            )}
+            <button disabled={busy}>
+              {accessMode === 'login'
+                ? 'Sign in to operator console'
+                : totpSecret
+                  ? 'Complete operator setup'
+                  : 'Start setup'}
+            </button>
+          </form>
           {error && (
             <p className="op-error" role="alert">
               {error}
@@ -300,6 +400,9 @@ export default function OperatorPage() {
         </div>
       </div>
     );
+
+  const canSupport = access.role !== 'auditor';
+  const canOperate = access.role === 'owner' || access.role === 'operations';
 
   return (
     <div className="op-shell">
@@ -339,10 +442,10 @@ export default function OperatorPage() {
           <button
             onClick={async () => {
               await call('/api/operator/access', 'POST', { action: 'logout' });
-              setAccess({ ...access, verified: false });
+              setAccess({ authenticated: false });
             }}
           >
-            <FiLock /> Lock console
+            <FiLock /> Sign out of operator console
           </button>
           <Link href="/">
             <FiArrowLeft /> Back to Minutes

@@ -88,6 +88,7 @@ try {
           status: 'pending',
           setupCodeHash: hash,
           setupExpiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          passwordHash: null,
           totpSecret: null,
           lastTotpStep: -1,
           failedAttempts: 0,

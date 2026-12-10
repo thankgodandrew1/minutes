@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getSession } from '@/lib/auth/server';
-import { authenticated, HttpError } from '@/lib/minutes/server';
 import { appOrigin } from '@/lib/auth/config';
+import { clientAddress } from '@/lib/auth/clientAddress';
+import { HttpError } from '@/lib/minutes/server';
+import { connectToDatabase } from '@/utils/db';
 import {
+  OperatorAttempt,
   OperatorAudit,
   OperatorGrant,
   OperatorSession,
@@ -13,30 +15,36 @@ import { canOperate, type OperatorAction, type OperatorRole } from './policy';
 
 export type OperatorIdentity = {
   id: string;
-  name: string;
   email: string;
-  authSessionId: string;
   role: OperatorRole;
 };
 
-export async function operatorIdentity(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  const user = await authenticated(req, res);
-  if (!user.emailVerified)
-    throw new HttpError(
-      403,
-      'Verify your email before entering the operator console.'
-    );
-  const session = await getSession(req, res);
-  if (!session?.session?.id) throw new HttpError(401, 'Please sign in again.');
-  const grant = await OperatorGrant.findOne({ userId: user.id }).select(
-    '+totpSecret +setupCodeHash +setupExpiresAt +lastTotpStep +failedAttempts +lockedUntil'
+export function assertOperatorOrigin(req: NextApiRequest) {
+  if (req.headers.origin !== appOrigin())
+    throw new HttpError(403, 'Request origin is not allowed.');
+  if (!req.headers['content-type']?.startsWith('application/json'))
+    throw new HttpError(415, 'Use application/json.');
+}
+
+export async function limitOperatorAttempt(req: NextApiRequest) {
+  await connectToDatabase();
+  const address = clientAddress(
+    req.socket.remoteAddress,
+    req.headers['x-forwarded-for']
   );
-  if (!grant || grant.status === 'disabled')
-    throw new HttpError(403, 'Operator access is unavailable.');
-  return { user, authSessionId: session.session.id as string, grant };
+  const now = new Date();
+  const addressHash = hashToken(address);
+  await OperatorAttempt.create({
+    addressHash,
+    at: now,
+    expiresAt: new Date(now.getTime() + 15 * 60_000),
+  });
+  const count = await OperatorAttempt.countDocuments({
+    addressHash,
+    at: { $gte: new Date(now.getTime() - 15 * 60_000) },
+  });
+  if (count > 20)
+    throw new HttpError(429, 'Too many operator attempts. Try again later.');
 }
 
 export function operatorCookie(req: NextApiRequest) {
@@ -56,37 +64,41 @@ export function setOperatorCookie(res: NextApiResponse, token: string | null) {
   );
 }
 
-export async function requireOperator(
-  req: NextApiRequest,
-  res: NextApiResponse,
-  action: OperatorAction = 'view'
-): Promise<OperatorIdentity> {
-  const { user, authSessionId, grant } = await operatorIdentity(req, res);
-  if (grant.status !== 'active')
-    throw new HttpError(403, 'Complete operator enrollment.');
-  if (!canOperate(grant.role as OperatorRole, action))
-    throw new HttpError(403, 'This operator role cannot perform that action.');
+export async function currentOperator(
+  req: NextApiRequest
+): Promise<OperatorIdentity | null> {
   const token = operatorCookie(req);
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
-    throw new HttpError(428, 'Enter your authenticator code to continue.');
-  const step = await OperatorSession.findOne({
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  await connectToDatabase();
+  const session = await OperatorSession.findOne({
     tokenHash: hashToken(token),
-    userId: user.id,
-    authSessionId,
+    kind: 'independent',
     expiresAt: { $gt: new Date() },
-  }).lean();
-  if (!step)
-    throw new HttpError(
-      428,
-      'Operator verification expired. Enter a new code.'
-    );
+  });
+  if (!session) return null;
+  const grant = await OperatorGrant.findOne({
+    userId: session.userId,
+    status: 'active',
+  });
+  if (!grant) return null;
   return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    authSessionId,
+    id: grant.userId,
+    email: grant.email,
     role: grant.role as OperatorRole,
   };
+}
+
+export async function requireOperator(
+  req: NextApiRequest,
+  _res: NextApiResponse,
+  action: OperatorAction = 'view'
+): Promise<OperatorIdentity> {
+  const operator = await currentOperator(req);
+  if (!operator) throw new HttpError(401, 'Sign in to the operator console.');
+  if (!canOperate(operator.role, action))
+    throw new HttpError(403, 'This operator role cannot perform that action.');
+  if (req.method !== 'GET') assertOperatorOrigin(req);
+  return operator;
 }
 
 export async function auditOperator(
@@ -97,7 +109,7 @@ export async function auditOperator(
   targetId?: string,
   reason = ''
 ) {
-  // Platform audit writes fail closed; unlike workspace activity this log guards privileged mutations.
+  // Platform audit writes fail closed; privileged mutations require a durable event.
   await OperatorAudit.create({
     id: randomUUID(),
     at: new Date(),

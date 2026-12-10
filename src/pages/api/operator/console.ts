@@ -464,7 +464,6 @@ async function write(
     const result = await db
       .collection('minutes_auth_sessions')
       .deleteMany({ userId: { $in: [id, objectId] } });
-    await invalidateOperatorSessions(id);
     await auditOperator(
       actor.id,
       'account.sessions_revoked',
@@ -515,6 +514,7 @@ async function write(
           status: 'pending',
           setupCodeHash: hashToken(code),
           setupExpiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          passwordHash: null,
           totpSecret: null,
           lastTotpStep: -1,
           failedAttempts: 0,

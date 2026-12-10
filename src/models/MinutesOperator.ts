@@ -33,6 +33,7 @@ export const OperatorGrant = reusableModel(
       },
       setupCodeHash: { type: String, default: null, select: false },
       setupExpiresAt: { type: Date, default: null, select: false },
+      passwordHash: { type: String, default: null, select: false },
       totpSecret: { type: String, default: null, select: false },
       lastTotpStep: { type: Number, default: -1, select: false },
       failedAttempts: { type: Number, default: 0, select: false },
@@ -51,7 +52,7 @@ export const OperatorSession = reusableModel(
     {
       tokenHash: { type: String, required: true, unique: true },
       userId: { type: String, required: true },
-      authSessionId: { type: String, required: true },
+      kind: { type: String, enum: ['independent'], required: true },
       createdAt: { type: Date, required: true },
       expiresAt: { type: Date, required: true },
     },
@@ -60,6 +61,20 @@ export const OperatorSession = reusableModel(
 );
 indexOnce(OperatorSession.schema, { expiresAt: 1 }, { expireAfterSeconds: 0 });
 indexOnce(OperatorSession.schema, { userId: 1 });
+
+export const OperatorAttempt = reusableModel(
+  'MinutesOperatorAttempt',
+  new Schema(
+    {
+      addressHash: { type: String, required: true },
+      at: { type: Date, required: true },
+      expiresAt: { type: Date, required: true },
+    },
+    { collection: 'minutes_operator_attempts', versionKey: false }
+  )
+);
+indexOnce(OperatorAttempt.schema, { addressHash: 1, at: -1 });
+indexOnce(OperatorAttempt.schema, { expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const OperatorAudit = reusableModel(
   'MinutesOperatorAudit',

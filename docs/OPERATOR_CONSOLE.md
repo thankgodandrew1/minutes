@@ -1,39 +1,41 @@
 # Minutes operator console
 
-The operator console at `/operator` is for the people running the Minutes service. It is separate from workspace ownership and headquarters administration. A platform grant never adds the operator to a workspace and gives no record, attachment, secret ballot, or scheduled-letter access. Workspace owners do not receive platform access automatically.
+For sign-in and first-time setup, see [OPERATOR_ACCESS.md](OPERATOR_ACCESS.md).
+
+The operator console at `/operator` is for the people running the Minutes service. It has its **own sign-in**, password, authenticator and session. A regular Minutes sign-in does not open the console, and an operator sign-in does not open a workspace. A platform grant never adds the operator to a workspace and gives no record, attachment, secret ballot, or scheduled-letter access. Workspace owners do not receive platform access automatically.
 
 ## What is available
 
-| Console area | Available behavior |
-| --- | --- |
-| Command centre | Database response time; account, workspace, record and file counts; file storage; open cases and incidents; recent platform actions; release identifier when supplied by the host; email and AI provider configuration state. |
-| Workspaces | Search and paginate workspace name, ID, type, member count, record count, file count and bytes, last record update and creation date. No members, record text or files are returned. |
-| Accounts | Search and paginate verified account metadata. Operations and owners can revoke all of an account's Better Auth and operator sessions with a recorded reason. |
-| Support cases | Create a case linked to an existing workspace and/or account, give it an urgency, and add dated notes or change its status. |
-| Incidents | Open a minor, major or critical incident, add timeline updates and mark it monitoring or resolved. |
-| Recovery | Record an operator attestation for a backup and isolated test restore, with dates, environment, outcome and evidence reference. The console does not perform or schedule a restore. |
-| Feature controls | Pause or resume **new** workspace creation, **new** uploads or AI draft requests. A reason is required and each change is audited. Existing workspace access, downloads and records continue. All switches default to enabled. |
-| Platform audit | Paginated log of operator actions and attempted mutations. Ordinary workspace activity has its own separate log. |
-| Operators | Platform owners can grant a verified account an owner, operations, support or auditor role, change another operator's role or disable access. All operator sessions are revoked on role change. |
-| Configuration | Read-only release and integration status without exposing credentials. Billing and backup automation are shown as unconfigured until real providers are connected. |
+| Console area     | Available behavior                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Command centre   | Database response time; account, workspace, record and file counts; file storage; open cases and incidents; recent platform actions; release identifier when supplied by the host; email and AI provider configuration state.                         |
+| Workspaces       | Search and paginate workspace name, ID, type, member count, record count, file count and bytes, last record update and creation date. No members, record text or files are returned.                                                                  |
+| Accounts         | Search and paginate verified account metadata. Operations and owners can revoke an account's Minutes product sessions with a recorded reason. Operator sessions are controlled separately through operator sign-out, role changes and access removal. |
+| Support cases    | Create a case linked to an existing workspace and/or account, give it an urgency, and add dated notes or change its status.                                                                                                                           |
+| Incidents        | Open a minor, major or critical incident, add timeline updates and mark it monitoring or resolved.                                                                                                                                                    |
+| Recovery         | Record an operator attestation for a backup and isolated test restore, with dates, environment, outcome and evidence reference. The console does not perform or schedule a restore.                                                                   |
+| Feature controls | Pause or resume **new** workspace creation, **new** uploads or AI draft requests. A reason is required and each change is audited. Existing workspace access, downloads and records continue. All switches default to enabled.                        |
+| Platform audit   | Paginated log of operator actions and attempted mutations. Ordinary workspace activity has its own separate log.                                                                                                                                      |
+| Operators        | Platform owners can grant a verified account an owner, operations, support or auditor role, change another operator's role or disable access. All operator sessions are revoked on role change.                                                       |
+| Configuration    | Read-only release and integration status without exposing credentials. Billing and backup automation are shown as unconfigured until real providers are connected.                                                                                    |
 
 ### Operator roles
 
-| Role | View metadata | Support cases | Incidents and feature controls | Session revocation and recovery checks | Manage operators |
-| --- | --- | --- | --- | --- | --- |
-| Platform owner | Yes | Yes | Yes | Yes | Yes |
-| Operations | Yes | Yes | Yes | Yes | No |
-| Support | Yes | Yes | No | No | No |
-| Auditor | Yes | No | No | No | No |
+| Role           | View metadata | Support cases | Incidents and feature controls | Session revocation and recovery checks | Manage operators |
+| -------------- | ------------- | ------------- | ------------------------------ | -------------------------------------- | ---------------- |
+| Platform owner | Yes           | Yes           | Yes                            | Yes                                    | Yes              |
+| Operations     | Yes           | Yes           | Yes                            | Yes                                    | No               |
+| Support        | Yes           | Yes           | No                             | No                                     | No               |
+| Auditor        | Yes           | No            | No                             | No                                     | No               |
 
-All operator APIs verify the current Better Auth session, verified email, platform grant, action permission, and a second, short-lived operator session. The second session is bound to the Better Auth session and expires after 20 minutes. Setup codes expire after 24 hours, are stored as hashes, and are displayed only once to the granting owner. TOTP secrets are encrypted with a key derived from `AUTH_SECRET`; rotating that secret requires re-enrollment. Authenticator codes can be used once and repeated failures lock verification for 15 minutes. A platform owner cannot disable or demote their own grant, and the final active owner cannot be removed through the console.
+Operator APIs verify a platform-only session and action permission; they do not accept a Minutes product session. Operators set a separate password of at least 14 characters and enroll an authenticator with a one-time setup code. Passwords use salted scrypt hashes. The operator session expires after 20 minutes. Setup codes expire after 24 hours, are stored as hashes, and are displayed only once to the granting owner. TOTP secrets are encrypted with a key derived from `AUTH_SECRET`; rotating that secret requires re-enrollment. Authenticator codes can be used once, repeated failures lock verification for 15 minutes, and operator sign-in attempts are limited by client address. A platform owner cannot disable or demote their own grant, and the final active owner cannot be removed through the console.
 
 ## First owner setup
 
 1. Deploy or run Minutes with `MONGODB_URI`, `DATABASE_NAME`, `AUTH_SECRET` (at least 32 characters), HTTPS in production, and working account email delivery.
 2. Create a normal Minutes account and verify its email.
 3. From a trusted terminal with database access, first run `npm run operator:bootstrap -- --email=you@example.com --check` to verify the target database, account and existing grant count without making changes. When the live `/operator` route is available, run `npm run operator:bootstrap -- --email=you@example.com`. It refuses to bootstrap if any operator grant already exists. It prints a one-time setup code; deliver it only to the named operator and do not place it in tickets, chat logs or screenshots.
-4. Sign in as that person and open `/operator`. Enter the setup code, add the displayed key to an authenticator app, then enter its current six-digit code.
+4. Open `/operator` and choose **First-time setup**. Enter the operator email and setup code, create an operator-only password, add the displayed key to an authenticator app, then enter its current six-digit code. Your regular Minutes password is not used here.
 5. Grant other operators from the Operators tab. Each needs an existing verified Minutes account.
 
 If the only owner loses their authenticator, a database-authorized administrator can use `npm run operator:bootstrap -- --email=you@example.com --recover --reason="documented incident reason"`. This resets that owner's operator authenticator enrollment, invalidates operator sessions and logs the recovery. Treat the terminal and database credential as emergency access.
@@ -50,4 +52,4 @@ No operator endpoint searches private record contents, opens files, impersonates
 
 The console does not require a separate deployment. It runs in the existing Pages Router application with a separate `/api/operator` boundary. It should be tested with a verified account, a non-operator account and each role before production use. Keep deployment credentials and the emergency bootstrap terminal restricted to trusted maintainers.
 
-`npm run test:operator` runs connected checks against a **new, empty** database named `minutes_operator_test_*`, a localhost app origin, and local email mode. It creates fixture accounts, verifies non-operator denial, enrolls operators, tests role limits, console access, cases, incidents, a feature switch, origin checks, audit events and session revocation, then removes test documents from that verified-empty database. Do not point it at the pilot or production database.
+`npm run test:operator` runs connected checks against a **new, empty** database named `minutes_operator_test_*`, a localhost app origin, and local email mode. It creates fixture accounts, verifies that product sign-in does not grant operator access, enrolls operators with separate credentials, tests role limits, cases, incidents, a feature switch, origin checks, audit events and session separation, then removes test documents from that verified-empty database. Do not point it at the pilot or production database.

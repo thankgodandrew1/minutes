@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  hashOperatorPassword,
+  verifyOperatorPassword,
+} from '../src/lib/operator/password.ts';
+import {
   canOperate,
   operatorText,
   validOperatorRole,
@@ -13,6 +17,15 @@ import {
   newSetupCode,
   newTotpSecret,
 } from '../src/lib/operator/totp.ts';
+
+test('operator passwords have independent salted hashes', async () => {
+  const password = 'a distinct operator password';
+  const first = await hashOperatorPassword(password);
+  const second = await hashOperatorPassword(password);
+  assert.notEqual(first, second);
+  assert.equal(await verifyOperatorPassword(password, first), true);
+  assert.equal(await verifyOperatorPassword('wrong password', first), false);
+});
 
 test('platform roles grant only their own actions', () => {
   assert.equal(canOperate('owner', 'grant'), true);

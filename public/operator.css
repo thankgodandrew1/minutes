@@ -517,6 +517,21 @@
 .op-access-card form {
   margin: 20px 0;
 }
+.op-auth-switch {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+}
+.op-auth-switch button {
+  flex: 1;
+  background: #f0edfa;
+  color: var(--op-purple);
+  font-size: 13px;
+}
+.op-auth-switch button[aria-pressed='true'] {
+  background: var(--op-purple);
+  color: #fff;
+}
 .op-access-card form button {
   width: 100%;
   margin-top: 9px;
