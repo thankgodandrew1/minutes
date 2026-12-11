@@ -217,11 +217,7 @@ export default function SupportPage({ user }: Props) {
         <div className={styles.intro}>
           <span className={styles.eyebrow}>WE ARE HERE TO HELP</span>
           <h1>How can we help, {user.name.split(' ')[0]}?</h1>
-          <p>
-            Tell us what happened, and keep the conversation in one place. Your
-            account is linked automatically, so you never need to find an
-            account ID.
-          </p>
+          <p>Tell us what happened, and keep the conversation in one place.</p>
         </div>
         {notice && (
           <div className={styles.notice} role="status">
@@ -256,10 +252,7 @@ export default function SupportPage({ user }: Props) {
         {tab === 'new' ? (
           <form className={styles.form} onSubmit={createCase}>
             <h2>Tell us what is going on</h2>
-            <p>
-              We will attach your signed-in account to this request. Choose a
-              workspace only if the issue concerns one.
-            </p>
+            <p>Choose a workspace only if the issue concerns one.</p>
             <div className={styles.twoColumns}>
               <label>
                 Topic

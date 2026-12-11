@@ -149,10 +149,7 @@ export default function SupportLauncher({
           {view === 'home' && (
             <div className={styles.body}>
               <h2>How can we help?</h2>
-              <p>
-                Send a request to our team. Your account is linked
-                automatically.
-              </p>
+              <p>Send a request and follow the conversation here.</p>
               <button
                 type="button"
                 className={styles.primary}
