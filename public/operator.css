@@ -838,6 +838,13 @@
   align-content: start;
   gap: 17px;
 }
+.op-drawer-body.op-form {
+  margin: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .op-drawer-body h2 {
   margin: 0;
   font-size: 24px;
@@ -880,6 +887,17 @@
   border: 1px solid var(--op-border);
   border-radius: 10px;
 }
+.op-link-customer > button {
+  justify-self: start;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--op-purple);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
 .op-context {
   padding: 10px;
   background: #f0eaff;
@@ -912,10 +930,14 @@
   white-space: pre-wrap;
   font-size: 13px;
 }
-.op-drawer-update {
+.op-drawer-update.op-form {
   margin-top: 10px;
+  max-width: none;
+  border: 0;
   border-top: 1px solid var(--op-border);
-  padding-top: 20px;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 20px 0 0;
 }
 @media (max-width: 700px) {
   .op-queue-toolbar {
