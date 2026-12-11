@@ -1163,6 +1163,10 @@ function Overview({
               : 'Delivery not configured'}
           </p>
           <p>
+            <strong>Support mail:</strong> {number(value.queuedMail)} queued,{' '}
+            {number(value.failedMail)} failed
+          </p>
+          <p>
             <strong>AI drafting:</strong>{' '}
             {value.aiConfigured
               ? 'Provider configured'

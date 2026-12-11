@@ -11,6 +11,7 @@ import {
   OperatorFlag,
   OperatorGrant,
   OperatorIncident,
+  OperatorMail,
 } from '@/models/MinutesOperator';
 import { apiError, HttpError, methodNotAllowed } from '@/lib/minutes/server';
 import {
@@ -26,6 +27,7 @@ import {
 } from '@/lib/operator/policy';
 import { hashToken, newSetupCode } from '@/lib/operator/totp';
 import { featureKeys, featureList } from '@/lib/operator/flags';
+import { emailConfigured } from '@/lib/auth/config';
 import { notifyCustomer, notifyTeam } from '@/lib/operator/supportMail';
 
 const pageOf = (value: unknown) => {
@@ -189,6 +191,8 @@ async function summary() {
     files,
     openCases,
     activeIncidents,
+    queuedMail,
+    failedMail,
     lastBackup,
     recentAudit,
   ] = await Promise.all([
@@ -200,6 +204,8 @@ async function summary() {
     ]),
     OperatorCase.countDocuments({ status: { $ne: 'resolved' } }),
     OperatorIncident.countDocuments({ status: { $ne: 'resolved' } }),
+    OperatorMail.countDocuments({ status: { $in: ['pending', 'sending'] } }),
+    OperatorMail.countDocuments({ status: 'failed' }),
     OperatorBackupCheck.findOne().sort({ at: -1 }).select('-_id').lean(),
     OperatorAudit.find()
       .sort({ at: -1, id: -1 })
@@ -214,6 +220,8 @@ async function summary() {
     files: files[0] || { count: 0, bytes: 0 },
     openCases,
     activeIncidents,
+    queuedMail,
+    failedMail,
     lastBackup,
     recentAudit,
     databaseMs: Date.now() - started,
@@ -222,9 +230,7 @@ async function summary() {
       process.env.VERCEL_GIT_COMMIT_SHA ||
       process.env.MINUTES_RELEASE ||
       'unknown',
-    emailConfigured:
-      process.env.AUTH_EMAIL_MODE === 'api' ||
-      process.env.AUTH_EMAIL_MODE === 'smtp',
+    emailConfigured: emailConfigured(),
     aiConfigured: !!process.env.ANTHROPIC_API_KEY,
   };
 }
