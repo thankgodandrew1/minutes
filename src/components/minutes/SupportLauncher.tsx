@@ -60,7 +60,10 @@ export default function SupportLauncher({
   useEffect(() => {
     if (view !== 'home') return;
     let active = true;
+    let inFlight = false;
     const load = () => {
+      if (inFlight) return;
+      inFlight = true;
       if (open) setLoading(true);
       fetch('/api/support/cases?page=1', {
         credentials: 'same-origin',
@@ -85,16 +88,22 @@ export default function SupportLauncher({
             );
         })
         .finally(() => {
+          inFlight = false;
           if (active) setLoading(false);
         });
     };
     load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') load();
-    }, 120000);
+    }, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [open, view]);
 

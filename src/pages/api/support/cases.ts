@@ -56,12 +56,20 @@ export default async function handler(
     const user = await authenticated(req, res);
     if (req.method === 'GET') {
       if (typeof req.query.id === 'string') {
-        const row = await OperatorCase.findOne({
-          id: req.query.id,
-          reporterId: user.id,
-        })
-          .select('-_id')
-          .lean();
+        const filter = { id: req.query.id, reporterId: user.id };
+        if (typeof req.query.since === 'string') {
+          const since = new Date(req.query.since);
+          if (!Number.isNaN(since.getTime())) {
+            const current = await OperatorCase.findOne(filter)
+              .select('updatedAt -_id')
+              .lean();
+            if (!current || Array.isArray(current))
+              throw new HttpError(404, 'Case not found.');
+            if (new Date(current.updatedAt).getTime() <= since.getTime())
+              return res.json({ unchanged: true });
+          }
+        }
+        const row = await OperatorCase.findOne(filter).select('-_id').lean();
         if (!row || Array.isArray(row))
           throw new HttpError(404, 'Case not found.');
         return res.json({ case: customerView(row, true) });

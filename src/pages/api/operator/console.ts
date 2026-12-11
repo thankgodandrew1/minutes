@@ -343,8 +343,21 @@ async function listing(section: string, req: NextApiRequest) {
   }
   if (section === 'cases') {
     if (typeof req.query.id === 'string') {
+      const id = input(() => idField(req.query.id));
+      if (typeof req.query.since === 'string') {
+        const since = new Date(req.query.since);
+        if (!Number.isNaN(since.getTime())) {
+          const current = await OperatorCase.findOne({ id })
+            .select('updatedAt -_id')
+            .lean();
+          if (!current || Array.isArray(current))
+            throw new HttpError(404, 'Case not found.');
+          if (new Date(current.updatedAt).getTime() <= since.getTime())
+            return { unchanged: true };
+        }
+      }
       const row = await OperatorCase.findOne({
-        id: input(() => idField(req.query.id)),
+        id,
       })
         .select('-_id')
         .lean();
@@ -771,6 +784,15 @@ async function change(
     const changes: Record<string, unknown> = { updatedAt: new Date() };
     const existing = await OperatorCase.findOne({ id });
     if (!existing) throw new HttpError(404, 'Case not found.');
+    if (
+      body.expectedUpdatedAt !== undefined &&
+      dateField(body.expectedUpdatedAt, 'Case version').getTime() !==
+        existing.updatedAt.getTime()
+    )
+      throw new HttpError(
+        409,
+        'This case changed. Reload its details before saving.'
+      );
     if (body.note && existing.notes.length >= 500)
       throw new HttpError(409, 'This conversation is full. Open a new case.');
     if (body.status !== undefined)
@@ -852,7 +874,7 @@ async function change(
       );
     await auditOperator(actor.id, 'case.updated', 'attempted', 'case', id);
     const updated = await OperatorCase.findOneAndUpdate(
-      { id },
+      { id, updatedAt: existing.updatedAt },
       {
         $set: changes,
         ...(note
@@ -874,7 +896,11 @@ async function change(
       },
       { new: true }
     );
-    if (!updated) throw new HttpError(404, 'Case not found.');
+    if (!updated)
+      throw new HttpError(
+        409,
+        'This case changed. Reload its details before saving.'
+      );
     await auditOperator(actor.id, 'case.updated', 'succeeded', 'case', id);
     return { ok: true };
   }

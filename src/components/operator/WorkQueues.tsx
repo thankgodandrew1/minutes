@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   FiArrowLeft,
   FiMessageCircle,
@@ -80,6 +86,9 @@ export function CaseDesk({
   const [assignee, setAssignee] = useState('all');
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selected, setSelected] = useState<CaseRow | null>(null);
+  const selectedRef = useRef<CaseRow | null>(null);
+  const [editVersion, setEditVersion] = useState('');
+  const [incoming, setIncoming] = useState(false);
   const [create, setCreate] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -98,38 +107,45 @@ export function CaseDesk({
   const [updateNote, setUpdateNote] = useState('');
   const [visibility, setVisibility] = useState('internal');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        section: 'cases',
-        page: String(page),
-      });
-      if (q.trim()) params.set('q', q.trim());
-      if (status !== 'all') params.set('status', status);
-      if (priority !== 'all') params.set('priority', priority);
-      if (assignee !== 'all') params.set('assignee', assignee);
-      const result = await api(`/api/operator/console?${params}`);
-      const list = (result.rows || []) as CaseRow[];
-      setRows(list);
-      setTotal(result.total || 0);
-      setError('');
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Unable to load cases.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, q, status, priority, assignee]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          section: 'cases',
+          page: String(page),
+        });
+        if (q.trim()) params.set('q', q.trim());
+        if (status !== 'all') params.set('status', status);
+        if (priority !== 'all') params.set('priority', priority);
+        if (assignee !== 'all') params.set('assignee', assignee);
+        const result = await api(`/api/operator/console?${params}`);
+        const list = (result.rows || []) as CaseRow[];
+        setRows(list);
+        setTotal(result.total || 0);
+        if (!silent) setError('');
+      } catch (cause) {
+        if (!silent)
+          setError(
+            cause instanceof Error ? cause.message : 'Unable to load cases.'
+          );
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [page, q, status, priority, assignee]
+  );
 
   useEffect(() => {
     if (refreshKey >= 0) load();
   }, [load, refreshKey]);
   useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+  useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, 60000);
+      if (document.visibilityState === 'visible') load(true);
+    }, 10000);
     return () => window.clearInterval(timer);
   }, [load]);
   useEffect(() => {
@@ -138,6 +154,56 @@ export function CaseDesk({
       .catch(() => setAgents([]));
   }, []);
 
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId || create) return;
+    let active = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible' || inFlight) return;
+      inFlight = true;
+      try {
+        const since =
+          selectedRef.current?.id === selectedId
+            ? selectedRef.current.updatedAt
+            : '';
+        const result = await api(
+          `/api/operator/console?section=cases&id=${encodeURIComponent(selectedId)}&since=${encodeURIComponent(since)}`
+        );
+        if (!active || result.unchanged) return;
+        const next = result.case as CaseRow;
+        const previous = selectedRef.current;
+        if (
+          previous?.id === selectedId &&
+          (next.notes?.length || 0) > (previous.notes?.length || 0) &&
+          next.notes?.at(-1)?.authorType === 'customer'
+        )
+          setIncoming(true);
+        setSelected((current) =>
+          current?.id === selectedId &&
+          new Date(current.updatedAt).getTime() <=
+            new Date(next.updatedAt).getTime()
+            ? next
+            : current
+        );
+      } catch {
+        /* Keep the case visible during a transient connection error. */
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [selectedId, create, refreshKey]);
+
   async function openCase(id: string) {
     try {
       const result = await api(
@@ -145,6 +211,8 @@ export function CaseDesk({
       );
       const row = result.case as CaseRow;
       setSelected(row);
+      setIncoming(false);
+      setEditVersion(row.updatedAt);
       setUpdateStatus(row.status);
       setUpdatePriority(row.priority);
       setUpdateAssignee(row.assigneeId || '');
@@ -215,6 +283,7 @@ export function CaseDesk({
     try {
       await api('/api/operator/console?section=cases', 'PATCH', {
         id: selected.id,
+        expectedUpdatedAt: editVersion,
         status: updateStatus,
         priority: updatePriority,
         assigneeId: updateAssignee || null,
@@ -234,9 +303,29 @@ export function CaseDesk({
       await openCase(selected.id);
       await load();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Unable to update case.'
-      );
+      if (
+        cause instanceof Error &&
+        cause.message.startsWith('This case changed')
+      ) {
+        const latest = await api(
+          `/api/operator/console?section=cases&id=${encodeURIComponent(selected.id)}`
+        ).catch(() => null);
+        if (latest?.case) {
+          const row = latest.case as CaseRow;
+          setSelected(row);
+          setUpdateStatus(row.status);
+          setUpdatePriority(row.priority);
+          setUpdateAssignee(row.assigneeId || '');
+          setEditVersion(row.updatedAt);
+        }
+        setError(
+          'New activity arrived while you were editing. Review the latest case and save again. Your note is still here.'
+        );
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : 'Unable to update case.'
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -437,6 +526,20 @@ export function CaseDesk({
               >
                 <FiArrowLeft /> Back to cases
               </button>
+              {selected && incoming && (
+                <button
+                  type="button"
+                  className="op-live-arrival"
+                  onClick={() => {
+                    document
+                      .getElementById('op-case-timeline')
+                      ?.scrollIntoView({ block: 'start' });
+                    setIncoming(false);
+                  }}
+                >
+                  New customer reply ↓
+                </button>
+              )}
               <button
                 className="op-icon-button"
                 aria-label="Close"
@@ -646,7 +749,7 @@ export function CaseDesk({
                       )}
                     </div>
                   )}
-                  <div className="op-timeline">
+                  <div className="op-timeline" id="op-case-timeline">
                     <h3>Conversation and internal notes</h3>
                     {(selected.notes || []).map((item, index) => (
                       <article

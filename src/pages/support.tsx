@@ -2,7 +2,13 @@ import type { GetServerSideProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -56,6 +62,9 @@ export default function SupportPage({ user }: Props) {
   const [page, setPage] = useState(1);
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
   const [selected, setSelected] = useState<CaseDetail | null>(null);
+  const selectedRef = useRef<CaseDetail | null>(null);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
+  const followMessages = useRef(true);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,26 +75,44 @@ export default function SupportPage({ user }: Props) {
   const [message, setMessage] = useState('');
   const [reply, setReply] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await request(`/api/support/cases?page=${page}`);
-      setRows(result.rows || []);
-      setTotal(result.total || 0);
-      setUnreadCases(result.unreadCases || 0);
-      setError('');
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Unable to load requests.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const result = await request(`/api/support/cases?page=${page}`);
+        setRows(result.rows || []);
+        setTotal(result.total || 0);
+        setUnreadCases(result.unreadCases || 0);
+        if (!silent) setError('');
+      } catch (cause) {
+        if (!silent)
+          setError(
+            cause instanceof Error ? cause.message : 'Unable to load requests.'
+          );
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [page]
+  );
 
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+  useEffect(() => {
+    if (followMessages.current && messagesRef.current)
+      messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [selected?.id, selected?.messages.length]);
+  useEffect(() => {
+    if (tab !== 'requests') return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load(true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [load, tab]);
   useEffect(() => {
     request('/api/minutes/workspaces')
       .then((result) => setWorkspaces(result.workspaces || []))
@@ -96,6 +123,7 @@ export default function SupportPage({ user }: Props) {
     request(`/api/support/cases?id=${encodeURIComponent(router.query.case)}`)
       .then(async (result) => {
         setSelected(result.case);
+        followMessages.current = true;
         setTab('requests');
         if (result.case.unreadCount) {
           const read = await request('/api/support/cases', 'PATCH', {
@@ -115,6 +143,67 @@ export default function SupportPage({ user }: Props) {
       .catch(() => setError('That request could not be opened.'));
   }, [router.isReady, router.query.case]);
 
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId || tab !== 'requests') return;
+    let active = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible' || inFlight) return;
+      inFlight = true;
+      try {
+        const since =
+          selectedRef.current?.id === selectedId
+            ? selectedRef.current.updatedAt
+            : '';
+        const result = await request(
+          `/api/support/cases?id=${encodeURIComponent(selectedId)}&since=${encodeURIComponent(since)}`
+        );
+        if (!active || result.unchanged) return;
+        setSelected((current) =>
+          current?.id === selectedId &&
+          new Date(current.updatedAt).getTime() <=
+            new Date(result.case.updatedAt).getTime()
+            ? result.case
+            : current
+        );
+        if (result.case.unreadCount) {
+          const read = await request('/api/support/cases', 'PATCH', {
+            action: 'read',
+            id: selectedId,
+          }).catch(() => null);
+          if (active && read) {
+            setSelected((current) =>
+              current?.id === selectedId
+                ? { ...current, unreadCount: 0 }
+                : current
+            );
+            setRows((current) =>
+              current.map((row) =>
+                row.id === selectedId ? { ...row, unreadCount: 0 } : row
+              )
+            );
+            setUnreadCases((current) => Math.max(0, current - 1));
+          }
+        }
+      } catch {
+        /* Keep the conversation visible if a refresh fails. */
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [selectedId, tab]);
+
   async function openCase(id: string) {
     setError('');
     try {
@@ -122,6 +211,7 @@ export default function SupportPage({ user }: Props) {
         `/api/support/cases?id=${encodeURIComponent(id)}`
       );
       setSelected(result.case);
+      followMessages.current = true;
       setTab('requests');
       if (result.case.unreadCount) {
         const read = await request('/api/support/cases', 'PATCH', {
@@ -316,7 +406,7 @@ export default function SupportPage({ user }: Props) {
             <div className={styles.list}>
               <div className={styles.listHead}>
                 <h2>Your requests</h2>
-                <button onClick={load} disabled={loading}>
+                <button onClick={() => load()} disabled={loading}>
                   Refresh
                 </button>
               </div>
@@ -417,7 +507,16 @@ export default function SupportPage({ user }: Props) {
                       are ready.
                     </div>
                   )}
-                  <div className={styles.messages}>
+                  <div
+                    className={styles.messages}
+                    ref={messagesRef}
+                    onScroll={(event) => {
+                      const box = event.currentTarget;
+                      followMessages.current =
+                        box.scrollHeight - box.scrollTop - box.clientHeight <
+                        80;
+                    }}
+                  >
                     {selected.messages.length ? (
                       selected.messages.map((item, index) => (
                         <article

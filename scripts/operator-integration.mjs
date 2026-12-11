@@ -438,6 +438,18 @@ try {
     customerDetail.data.case.messages[0].text,
     'The save button is not responding.'
   );
+  assert.equal(
+    (
+      await request(
+        `/api/support/cases?id=${caseId}&since=${encodeURIComponent(customerDetail.data.case.updatedAt)}`,
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).data.unchanged,
+    true
+  );
   assert.equal((await request(`/api/support/cases?id=${caseId}`)).status, 404);
   const caseList = await request(
     '/api/operator/console?section=cases&status=active',
@@ -523,6 +535,34 @@ try {
   assert.equal(afterReply.data.case.messages.length, 2);
   assert.equal(afterReply.data.case.messages[1].text, 'Please try again now.');
   assert.equal(
+    (
+      await request(
+        `/api/operator/console?section=cases&id=${caseId}&since=${encodeURIComponent(afterReply.data.case.updatedAt)}`,
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).data.unchanged,
+    true
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: caseId,
+          expectedUpdatedAt: customerDetail.data.case.updatedAt,
+          status: 'open',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    409
+  );
+  assert.equal(
     (await request('/api/support/cases', 'GET', undefined, base, supportJar))
       .data.unreadCases,
     1
@@ -564,6 +604,18 @@ try {
       )
     ).status,
     200
+  );
+  assert.equal(
+    (
+      await request(
+        `/api/operator/console?section=cases&id=${caseId}&since=${encodeURIComponent(afterReply.data.case.updatedAt)}`,
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).data.case.status,
+    'open'
   );
   assert.equal(
     (
