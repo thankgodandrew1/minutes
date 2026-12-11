@@ -104,8 +104,21 @@ export const OperatorCase = reusableModel(
     {
       id: { type: String, required: true, unique: true },
       title: { type: String, required: true, maxlength: 160 },
+      source: {
+        type: String,
+        enum: ['customer', 'operator'],
+        default: 'operator',
+      },
+      category: {
+        type: String,
+        enum: ['bug', 'account', 'billing', 'idea', 'other'],
+        default: 'other',
+      },
       workspaceId: { type: String, default: null },
       accountId: { type: String, default: null },
+      reporterId: { type: String, default: null },
+      reporterName: { type: String, default: null },
+      reporterEmail: { type: String, default: null },
       status: {
         type: String,
         enum: ['open', 'waiting', 'resolved'],
@@ -118,6 +131,8 @@ export const OperatorCase = reusableModel(
           _id: false,
           at: Date,
           authorId: String,
+          authorType: { type: String, enum: ['customer', 'operator'] },
+          visibility: { type: String, enum: ['customer', 'internal'] },
           text: { type: String, maxlength: 2000 },
         },
       ],
@@ -128,6 +143,7 @@ export const OperatorCase = reusableModel(
   )
 );
 indexOnce(OperatorCase.schema, { status: 1, updatedAt: -1 });
+indexOnce(OperatorCase.schema, { reporterId: 1, updatedAt: -1 });
 
 export const OperatorIncident = reusableModel(
   'MinutesOperatorIncident',

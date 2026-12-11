@@ -123,13 +123,15 @@ try {
     callbackURL: '/login?verified=1',
   });
   assert.equal(signup.status, 200, `Signup: ${signup.status}`);
-  assert.ok(signup.data?.user?.id, `Signup did not create an account: ${signup.text}`);
+  assert.ok(
+    signup.data?.user?.id,
+    `Signup did not create an account: ${signup.text}`
+  );
   const account = await db.collection('minutes_auth_users').findOne({ email });
   assert.ok(account?._id);
-  await db.collection('minutes_auth_users').updateOne(
-    { _id: account._id },
-    { $set: { emailVerified: true } }
-  );
+  await db
+    .collection('minutes_auth_users')
+    .updateOne({ _id: account._id }, { $set: { emailVerified: true } });
   const login = await request('/api/auth/sign-in/email', 'POST', {
     email,
     password,
@@ -276,10 +278,9 @@ try {
     .collection('minutes_auth_users')
     .findOne({ email: supportEmail });
   assert.ok(supportAccount?._id);
-  await db.collection('minutes_auth_users').updateOne(
-    { _id: supportAccount._id },
-    { $set: { emailVerified: true } }
-  );
+  await db
+    .collection('minutes_auth_users')
+    .updateOne({ _id: supportAccount._id }, { $set: { emailVerified: true } });
   assert.equal(
     (
       await request(
@@ -346,6 +347,29 @@ try {
     ).status,
     403
   );
+  for (const section of [
+    'overview',
+    'accounts',
+    'workspaces',
+    'incidents',
+    'audit',
+    'backup',
+    'system',
+  ]) {
+    assert.equal(
+      (
+        await request(
+          `/api/operator/console?section=${section}`,
+          'GET',
+          undefined,
+          base,
+          supportJar
+        )
+      ).status,
+      403,
+      `Support must not access ${section}.`
+    );
+  }
   assert.equal(
     (
       await request(
@@ -371,6 +395,143 @@ try {
     200
   );
   pass('support role can handle cases but not platform controls');
+  const customerCase = await request(
+    '/api/support/cases',
+    'POST',
+    {
+      title: 'Customer request',
+      category: 'bug',
+      message: 'The save button is not responding.',
+    },
+    base,
+    supportJar
+  );
+  assert.equal(customerCase.status, 201, `Customer case: ${customerCase.text}`);
+  const caseId = customerCase.data.id;
+  assert.ok(caseId);
+  const customerDetail = await request(
+    `/api/support/cases?id=${caseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(customerDetail.status, 200);
+  assert.equal(
+    customerDetail.data.case.messages[0].text,
+    'The save button is not responding.'
+  );
+  assert.equal((await request(`/api/support/cases?id=${caseId}`)).status, 404);
+  const caseList = await request(
+    '/api/operator/console?section=cases&status=active',
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(caseList.status, 200);
+  assert.equal(
+    caseList.data.rows.find((row) => row.id === caseId)?.reporter?.email,
+    supportEmail
+  );
+  assert.ok(!('notes' in caseList.data.rows.find((row) => row.id === caseId)));
+  const context = await request(
+    `/api/operator/console?section=case_context&email=${encodeURIComponent(supportEmail)}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(context.data.account.id, supportId);
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=case_agents',
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: caseId,
+          note: 'Investigating internally',
+          visibility: 'internal',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  const afterInternal = await request(
+    `/api/support/cases?id=${caseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(afterInternal.data.case.messages.length, 1);
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: caseId,
+          note: 'Please try again now.',
+          visibility: 'customer',
+          status: 'waiting',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  const afterReply = await request(
+    `/api/support/cases?id=${caseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(afterReply.data.case.messages.length, 2);
+  assert.equal(afterReply.data.case.messages[1].text, 'Please try again now.');
+  assert.equal(
+    (
+      await request(
+        '/api/support/cases',
+        'PATCH',
+        { id: caseId, message: 'It works now.' },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases&id=' + caseId,
+        'GET',
+        undefined,
+        base,
+        supportJar
+      )
+    ).data.case.status,
+    'open'
+  );
+  pass(
+    'customer cases link identity, hide internal notes and keep replies private to the reporter'
+  );
   const roleChange = await request(
     '/api/operator/console?section=operators',
     'PATCH',

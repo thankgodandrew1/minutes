@@ -45,6 +45,14 @@ const authId = (value: unknown) => {
 };
 const noteField = (value: unknown) => operatorText(value, 'Note', 2000);
 const reasonField = (value: unknown) => operatorText(value, 'Reason', 300);
+const emailField = (value: unknown) => {
+  const email = input(() =>
+    operatorText(value, 'Customer email', 320)
+  ).toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+    throw new HttpError(400, 'Enter a valid customer email.');
+  return email;
+};
 const dateField = (value: unknown, label: string) => {
   const date = new Date(typeof value === 'string' ? value : '');
   if (Number.isNaN(date.getTime()))
@@ -65,6 +73,107 @@ function input(fn: () => string) {
       error instanceof Error ? error.message : 'Invalid input.'
     );
   }
+}
+
+async function customerByEmail(email: string) {
+  const account = await mongoose.connection
+    .db!.collection('minutes_auth_users')
+    .findOne({ email }, { projection: { _id: 1, name: 1, email: 1 } });
+  if (!account?._id) throw new HttpError(404, 'Customer not found.');
+  return {
+    id: String(account._id),
+    name: String(account.name || 'Unnamed customer'),
+    email: String(account.email || email),
+  };
+}
+
+async function caseContext(email: string) {
+  const account = await customerByEmail(email);
+  const workspaces = await WorkspaceModel.find({ 'members.userId': account.id })
+    .select('id name -_id')
+    .lean();
+  return { account, workspaces };
+}
+
+async function enrichCases(rows: Array<Record<string, unknown>>) {
+  const accountIds = Array.from(
+    new Set(
+      rows.flatMap((row) =>
+        [row.reporterId, row.accountId].filter(
+          (value): value is string =>
+            typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value)
+        )
+      )
+    )
+  );
+  const workspaceIds = Array.from(
+    new Set(
+      rows
+        .map((row) => row.workspaceId)
+        .filter(
+          (value): value is string => typeof value === 'string' && !!value
+        )
+    )
+  );
+  const assigneeIds = Array.from(
+    new Set(
+      rows
+        .map((row) => row.assigneeId)
+        .filter(
+          (value): value is string => typeof value === 'string' && !!value
+        )
+    )
+  );
+  const [accounts, workspaces, assignees] = await Promise.all([
+    accountIds.length
+      ? mongoose.connection
+          .db!.collection('minutes_auth_users')
+          .find(
+            {
+              _id: {
+                $in: accountIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            },
+            { projection: { _id: 1, name: 1, email: 1 } }
+          )
+          .toArray()
+      : [],
+    workspaceIds.length
+      ? WorkspaceModel.find({ id: { $in: workspaceIds } })
+          .select('id name -_id')
+          .lean()
+      : [],
+    assigneeIds.length
+      ? OperatorGrant.find({ userId: { $in: assigneeIds } })
+          .select('userId email -_id')
+          .lean()
+      : [],
+  ]);
+  const accountMap = new Map(accounts.map((item) => [String(item._id), item]));
+  const workspaceMap = new Map(
+    workspaces.map((item) => [String(item.id), String(item.name)])
+  );
+  const assigneeMap = new Map(
+    assignees.map((item) => [String(item.userId), String(item.email)])
+  );
+  return rows.map((row) => {
+    const id = String(row.reporterId || row.accountId || '');
+    const account = accountMap.get(id);
+    return {
+      ...row,
+      reporter: id
+        ? {
+            id,
+            name: String(
+              account?.name || row.reporterName || 'Unnamed customer'
+            ),
+            email: String(account?.email || row.reporterEmail || ''),
+          }
+        : null,
+      workspaceName: workspaceMap.get(String(row.workspaceId || '')) || null,
+      assigneeEmail: assigneeMap.get(String(row.assigneeId || '')) || null,
+    };
+  });
 }
 
 async function summary() {
@@ -217,38 +326,95 @@ async function listing(section: string, req: NextApiRequest) {
       page,
     };
   }
+  if (section === 'case_context') {
+    if (typeof req.query.email !== 'string')
+      throw new HttpError(400, 'Enter a customer email.');
+    return caseContext(emailField(req.query.email));
+  }
+  if (section === 'case_agents') {
+    const rows = await OperatorGrant.find({
+      status: 'active',
+      role: { $in: ['owner', 'operations', 'support'] },
+    })
+      .sort({ email: 1 })
+      .select('userId email -_id')
+      .lean();
+    return { rows };
+  }
   if (section === 'cases') {
-    const filter = pattern
-      ? {
-          $or: [
-            { title: pattern },
-            { id: pattern },
-            { workspaceId: pattern },
-            { accountId: pattern },
-          ],
-        }
-      : {};
+    if (typeof req.query.id === 'string') {
+      const row = await OperatorCase.findOne({
+        id: input(() => idField(req.query.id)),
+      })
+        .select('-_id')
+        .lean();
+      if (!row || Array.isArray(row))
+        throw new HttpError(404, 'Case not found.');
+      return { case: (await enrichCases([row]))[0] };
+    }
+    const filter: Record<string, unknown> = {};
+    if (pattern)
+      filter.$or = [
+        { title: pattern },
+        { id: pattern },
+        { reporterName: pattern },
+        { reporterEmail: pattern },
+        { workspaceId: pattern },
+        { accountId: pattern },
+      ];
+    if (req.query.status === 'active') filter.status = { $ne: 'resolved' };
+    else if (['open', 'waiting', 'resolved'].includes(String(req.query.status)))
+      filter.status = req.query.status;
+    if (['normal', 'urgent'].includes(String(req.query.priority)))
+      filter.priority = req.query.priority;
+    if (req.query.assignee === 'unassigned') filter.assigneeId = null;
+    if (
+      typeof req.query.assignee === 'string' &&
+      /^[a-f0-9]{24}$/i.test(req.query.assignee)
+    )
+      filter.assigneeId = req.query.assignee;
     const [rows, total] = await Promise.all([
       OperatorCase.find(filter)
-        .sort({ updatedAt: -1 })
+        .sort({ updatedAt: -1, id: -1 })
         .skip(skip)
         .limit(pageSize)
-        .select('-_id')
+        .select(
+          'id title source category workspaceId accountId reporterId reporterName reporterEmail status priority assigneeId createdAt updatedAt -_id'
+        )
         .lean(),
       OperatorCase.countDocuments(filter),
     ]);
-    return { rows, total, page };
+    return { rows: await enrichCases(rows), total, page };
   }
   if (section === 'incidents') {
-    const filter = pattern
+    if (typeof req.query.id === 'string') {
+      const row = await OperatorIncident.findOne({
+        id: input(() => idField(req.query.id)),
+      })
+        .select('-_id')
+        .lean();
+      if (!row || Array.isArray(row))
+        throw new HttpError(404, 'Incident not found.');
+      return { incident: row };
+    }
+    const filter: Record<string, unknown> = pattern
       ? { $or: [{ title: pattern }, { id: pattern }] }
       : {};
+    if (req.query.status === 'active') filter.status = { $ne: 'resolved' };
+    else if (
+      ['investigating', 'monitoring', 'resolved'].includes(
+        String(req.query.status)
+      )
+    )
+      filter.status = req.query.status;
+    if (['minor', 'major', 'critical'].includes(String(req.query.severity)))
+      filter.severity = req.query.severity;
     const [rows, total] = await Promise.all([
       OperatorIncident.find(filter)
-        .sort({ updatedAt: -1 })
+        .sort({ updatedAt: -1, id: -1 })
         .skip(skip)
         .limit(pageSize)
-        .select('-_id')
+        .select('id title severity status createdAt updatedAt -_id')
         .lean(),
       OperatorIncident.countDocuments(filter),
     ]);
@@ -331,36 +497,53 @@ async function write(
   if (section === 'cases') {
     const title = input(() => operatorText(body.title, 'Title', 160));
     const note = input(() => noteField(body.note));
+    const category = ['bug', 'account', 'billing', 'idea', 'other'].includes(
+      body.category
+    )
+      ? body.category
+      : 'other';
+    const customer = body.accountEmail
+      ? await customerByEmail(emailField(body.accountEmail))
+      : null;
     const workspaceId = body.workspaceId
       ? input(() => idField(body.workspaceId))
       : null;
-    const accountId = body.accountId
-      ? input(() => idField(body.accountId))
-      : null;
-    if (workspaceId && !(await WorkspaceModel.exists({ id: workspaceId })))
-      throw new HttpError(400, 'Workspace not found.');
+    if (workspaceId && !customer)
+      throw new HttpError(400, 'Find a customer before choosing a workspace.');
     if (
-      accountId &&
-      !(await mongoose.connection
-        .db!.collection('minutes_auth_users')
-        .findOne(
-          { _id: authId(accountId).objectId },
-          { projection: { _id: 1 } }
-        ))
+      workspaceId &&
+      !(await WorkspaceModel.exists({
+        id: workspaceId,
+        ...(customer ? { 'members.userId': customer.id } : {}),
+      }))
     )
-      throw new HttpError(400, 'Account not found.');
+      throw new HttpError(400, 'Workspace not found for this customer.');
     const id = randomUUID();
     const now = new Date();
     await auditOperator(actor.id, 'case.create', 'attempted', 'case', id);
     await OperatorCase.create({
       id,
       title,
+      source: 'operator',
+      category,
       workspaceId,
-      accountId,
+      accountId: customer?.id || null,
+      reporterId: customer?.id || null,
+      reporterName: customer?.name || null,
+      reporterEmail: customer?.email || null,
       status: 'open',
       priority: body.priority === 'urgent' ? 'urgent' : 'normal',
       assigneeId: actor.id,
-      notes: [{ at: now, authorId: actor.id, text: note }],
+      notes: [
+        {
+          at: now,
+          authorId: actor.id,
+          authorType: 'operator',
+          visibility:
+            customer && body.customerVisible === true ? 'customer' : 'internal',
+          text: note,
+        },
+      ],
       createdAt: now,
       updatedAt: now,
     });
@@ -585,6 +768,10 @@ async function change(
   const id = input(() => idField(body.id));
   if (section === 'cases') {
     const changes: Record<string, unknown> = { updatedAt: new Date() };
+    const existing = await OperatorCase.findOne({ id });
+    if (!existing) throw new HttpError(404, 'Case not found.');
+    if (body.note && existing.notes.length >= 500)
+      throw new HttpError(409, 'This conversation is full. Open a new case.');
     if (body.status !== undefined)
       changes.status = check(
         body.status,
@@ -596,9 +783,51 @@ async function change(
     if (body.assigneeId !== undefined)
       changes.assigneeId =
         body.assigneeId === null ? null : input(() => idField(body.assigneeId));
+    if (
+      typeof changes.assigneeId === 'string' &&
+      !(await OperatorGrant.exists({
+        userId: changes.assigneeId,
+        status: 'active',
+        role: { $in: ['owner', 'operations', 'support'] },
+      }))
+    )
+      throw new HttpError(400, 'Choose an active support operator.');
+    if (body.priority !== undefined)
+      changes.priority = check(body.priority, ['normal', 'urgent'], 'priority');
+    let customerId = existing.reporterId as string | null;
+    if (body.accountEmail !== undefined) {
+      const customer = await customerByEmail(emailField(body.accountEmail));
+      if (customerId && customerId !== customer.id)
+        throw new HttpError(
+          409,
+          'This case is already linked to another customer.'
+        );
+      customerId = customer.id;
+      changes.accountId = customer.id;
+      changes.reporterId = customer.id;
+      changes.reporterName = customer.name;
+      changes.reporterEmail = customer.email;
+    }
+    if (body.workspaceId !== undefined) {
+      const workspaceId = body.workspaceId
+        ? input(() => idField(body.workspaceId))
+        : null;
+      if (
+        workspaceId &&
+        !(await WorkspaceModel.exists({
+          id: workspaceId,
+          ...(customerId ? { 'members.userId': customerId } : {}),
+        }))
+      )
+        throw new HttpError(400, 'Workspace not found for this customer.');
+      changes.workspaceId = workspaceId;
+    }
     const note = body.note ? input(() => noteField(body.note)) : null;
     if (Object.keys(changes).length === 1 && !note)
       throw new HttpError(400, 'Nothing to change.');
+    const visibility = body.visibility === 'customer' ? 'customer' : 'internal';
+    if (note && visibility === 'customer' && !customerId)
+      throw new HttpError(400, 'Link a customer before sending a reply.');
     await auditOperator(actor.id, 'case.updated', 'attempted', 'case', id);
     const updated = await OperatorCase.findOneAndUpdate(
       { id },
@@ -607,7 +836,13 @@ async function change(
         ...(note
           ? {
               $push: {
-                notes: { at: new Date(), authorId: actor.id, text: note },
+                notes: {
+                  at: new Date(),
+                  authorId: actor.id,
+                  authorType: 'operator',
+                  visibility,
+                  text: note,
+                },
               },
             }
           : {}),
@@ -732,6 +967,19 @@ export default async function handler(
     if (!action) throw new HttpError(400, 'Unknown console section.');
     const actor = await requireOperator(req, res, action);
     if (req.method === 'GET') {
+      if (
+        actor.role === 'support' &&
+        !['cases', 'case_context', 'case_agents'].includes(section)
+      )
+        throw new HttpError(403, 'Support access is limited to cases.');
+      if (
+        actor.role === 'auditor' &&
+        ['cases', 'case_context', 'case_agents'].includes(section)
+      )
+        throw new HttpError(
+          403,
+          'Case conversations are not available to auditors.'
+        );
       if (section === 'operators' && !canOperate(actor.role, 'grant'))
         throw new HttpError(403, 'Only platform owners can list operators.');
       return res.json(await listing(section, req));

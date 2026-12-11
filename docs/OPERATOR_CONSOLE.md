@@ -6,18 +6,18 @@ The operator console at `/operator` is for the people running the Minutes servic
 
 ## What is available
 
-| Console area     | Available behavior                                                                                                                                                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Command centre   | Database response time; account, workspace, record and file counts; file storage; open cases and incidents; recent platform actions; release identifier when supplied by the host; email and AI provider configuration state.                         |
-| Workspaces       | Search and paginate workspace name, ID, type, member count, record count, file count and bytes, last record update and creation date. No members, record text or files are returned.                                                                  |
-| Accounts         | Search and paginate verified account metadata. Operations and owners can revoke an account's Minutes product sessions with a recorded reason. Operator sessions are controlled separately through operator sign-out, role changes and access removal. |
-| Support cases    | Create a case linked to an existing workspace and/or account, give it an urgency, and add dated notes or change its status.                                                                                                                           |
-| Incidents        | Open a minor, major or critical incident, add timeline updates and mark it monitoring or resolved.                                                                                                                                                    |
-| Recovery         | Record an operator attestation for a backup and isolated test restore, with dates, environment, outcome and evidence reference. The console does not perform or schedule a restore.                                                                   |
-| Feature controls | Pause or resume **new** workspace creation, **new** uploads or AI draft requests. A reason is required and each change is audited. Existing workspace access, downloads and records continue. All switches default to enabled.                        |
-| Platform audit   | Paginated log of operator actions and attempted mutations. Ordinary workspace activity has its own separate log.                                                                                                                                      |
-| Operators        | Platform owners can grant a verified account an owner, operations, support or auditor role, change another operator's role or disable access. All operator sessions are revoked on role change.                                                       |
-| Configuration    | Read-only release and integration status without exposing credentials. Billing and backup automation are shown as unconfigured until real providers are connected.                                                                                    |
+| Console area     | Available behavior                                                                                                                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Command centre   | Database response time; account, workspace, record and file counts; file storage; open cases and incidents; recent platform actions; release identifier when supplied by the host; email and AI provider configuration state.                             |
+| Workspaces       | Search and paginate workspace name, ID, type, member count, record count, file count and bytes, last record update and creation date. No members, record text or files are returned.                                                                      |
+| Accounts         | Search and paginate verified account metadata. Operations and owners can revoke an account's Minutes product sessions with a recorded reason. Operator sessions are controlled separately through operator sign-out, role changes and access removal.     |
+| Support cases    | Paginated, searchable queue with status, priority and assignee filters. Open one case at a time to see the customer, workspace, conversation and private notes. Look up a customer by email, assign an operator, reply, or create a case in a side panel. |
+| Incidents        | Paginated, searchable queue with status and severity filters. Open the timeline in a side panel, create an incident or update severity and status there.                                                                                                  |
+| Recovery         | Record an operator attestation for a backup and isolated test restore, with dates, environment, outcome and evidence reference. The console does not perform or schedule a restore.                                                                       |
+| Feature controls | Pause or resume **new** workspace creation, **new** uploads or AI draft requests. A reason is required and each change is audited. Existing workspace access, downloads and records continue. All switches default to enabled.                            |
+| Platform audit   | Paginated log of operator actions and attempted mutations. Ordinary workspace activity has its own separate log.                                                                                                                                          |
+| Operators        | Platform owners can grant a verified account an owner, operations, support or auditor role, change another operator's role or disable access. All operator sessions are revoked on role change.                                                           |
+| Configuration    | Read-only release and integration status without exposing credentials. Billing and backup automation are shown as unconfigured until real providers are connected.                                                                                        |
 
 ### Operator roles
 
@@ -25,10 +25,18 @@ The operator console at `/operator` is for the people running the Minutes servic
 | -------------- | ------------- | ------------- | ------------------------------ | -------------------------------------- | ---------------- |
 | Platform owner | Yes           | Yes           | Yes                            | Yes                                    | Yes              |
 | Operations     | Yes           | Yes           | Yes                            | Yes                                    | No               |
-| Support        | Yes           | Yes           | No                             | No                                     | No               |
+| Support        | Cases only    | Yes           | No                             | No                                     | No               |
 | Auditor        | Yes           | No            | No                             | No                                     | No               |
 
 Operator APIs verify a platform-only session and action permission; they do not accept a Minutes product session. Operators set a separate password of at least 14 characters and enroll an authenticator with a one-time setup code. Passwords use salted scrypt hashes. The operator session expires after 20 minutes. Setup codes expire after 24 hours, are stored as hashes, and are displayed only once to the granting owner. TOTP secrets are encrypted with a key derived from `AUTH_SECRET`; rotating that secret requires re-enrollment. Authenticator codes can be used once, repeated failures lock verification for 15 minutes, and operator sign-in attempts are limited by client address. A platform owner cannot disable or demote their own grant, and the final active owner cannot be removed through the console.
+
+## Customer requests and support workflow
+
+Signed-in customers use **Contact support** in Minutes or visit `/support`. Their request automatically carries their account identity. They can optionally choose a workspace they belong to, read their own cases and reply. They cannot read another account's cases. Internal operator notes and legacy case notes stay hidden; only messages explicitly marked for the customer appear on the customer page. The customer page asks people to avoid passwords, authenticator codes and private record contents. A customer can open up to 10 cases in 24 hours and send up to 30 replies across a case in 24 hours.
+
+The **support** operator role opens directly into the case desk. It cannot view platform accounts, workspace inventory, incidents, audit, recovery, configuration, flags or operator management. Support agents find the reporter by name and email on the case; an email lookup resolves an existing customer account and its workspace choices when opening or linking a case. No one needs to copy an account ID or workspace ID from the customer. Cases created before this workflow may be linked by an operator; earlier notes remain internal. Agents can assign a case to an active support, operations or owner operator. Only a case explicitly linked to a customer can receive a visible reply.
+
+The operator console remains the internal service workspace. Customer requests belong in Minutes itself; platform incidents remain with operations and owners. A support role does not inherit permission to view the customer's records, attachments or ballots.
 
 ## First owner setup
 

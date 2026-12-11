@@ -2318,6 +2318,12 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               <FiHelpCircle />
               {t('ui.quickGuide', 'Quick guide')}
             </button>
+            {user && (
+              <Link href="/support" className="mn-nav-item" style={{ textDecoration: 'none' }}>
+                <FiHelpCircle />
+                Contact support
+              </Link>
+            )}
             <div className="mn-profile">
               <button className="mn-avatar" onClick={() => navigate('profile')} aria-label="Open your profile"><AvatarFace userId={identity.id} name={identity.name} /></button>
               <span>
