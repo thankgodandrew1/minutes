@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { THEME_KEY } from '@/lib/minutes/theme';
 
 /**
- * Display choices kept on this device (look-ahead tools, data saver, language).
+ * Display choices kept on this device (theme, look-ahead tools, data saver, language).
  * Every component reading the same key stays in step when one of them changes it.
  */
-const EVENT = 'minutes-local-pref';
+export const LOCAL_PREF_EVENT = 'minutes-local-pref';
+const EVENT = LOCAL_PREF_EVENT;
 export const LOCAL_PREFS = {
+  theme: THEME_KEY,
   foresightTools: 'minutes-pref-foresight-tools',
   dataSaver: 'minutes-pref-data-saver',
   language: 'minutes-pref-language',

@@ -1,5 +1,6 @@
-import { FiGlobe, FiMonitor } from 'react-icons/fi';
+import { FiGlobe, FiMonitor, FiMoon, FiSun } from 'react-icons/fi';
 import { isLanguage, LANGUAGE_IDS, LANGUAGES, type Language } from '@/lib/minutes/i18n';
+import { DEFAULT_THEME, isTheme, type ThemeChoice } from '@/lib/minutes/theme';
 import { LOCAL_PREFS, useLocalPref } from './localPrefs';
 
 /** Choices about how Minutes looks on this device. Each switch applies at once and can be flipped back. */
@@ -8,6 +9,13 @@ export default function DisplayPanel() {
   const [dataSaver, setDataSaver] = useLocalPref(LOCAL_PREFS.dataSaver, false);
   const [savedLanguage, setLanguage] = useLocalPref<Language>(LOCAL_PREFS.language, 'en');
   const language = isLanguage(savedLanguage) ? savedLanguage : 'en';
+  const [savedTheme, setTheme] = useLocalPref<ThemeChoice>(LOCAL_PREFS.theme, DEFAULT_THEME);
+  const theme = isTheme(savedTheme) ? savedTheme : DEFAULT_THEME;
+  const themes: { id: ThemeChoice; label: string; icon: typeof FiSun }[] = [
+    { id: 'system', label: 'Device', icon: FiMonitor },
+    { id: 'light', label: 'Light', icon: FiSun },
+    { id: 'dark', label: 'Dark', icon: FiMoon },
+  ];
   const switches = [
     {
       name: 'data-saver',
@@ -30,6 +38,19 @@ export default function DisplayPanel() {
         <h2 id="display-heading">
           <FiMonitor /> Display
         </h2>
+      </div>
+      <div className="mn-switch-row mn-theme-row">
+        <span>
+          <strong id="theme-label">Theme</strong>
+          <small>Device follows your phone or computer, switching to dark when it does. The moon or sun button at the top of the page switches as well.</small>
+        </span>
+        <div className="mn-theme-choice" role="radiogroup" aria-labelledby="theme-label">
+          {themes.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" role="radio" aria-checked={theme === id} className={theme === id ? 'mn-selected' : ''} onClick={() => setTheme(id)}>
+              <Icon aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
       </div>
       <label className="mn-switch-row mn-language-row">
         <span>

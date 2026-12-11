@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import SignOutButton from './SignOutButton';
+import ThemeToggle from './ThemeToggle';
 import RolePresets from './RolePresets';
 import { assignableRoles } from '@/lib/minutes/roles';
 import {
@@ -41,6 +42,8 @@ import { DEMO_ANCHOR_KEY, lagosDay, refreshDemoDates } from '@/lib/minutes/demoT
 import { DESCRIPTION_LIMIT } from '@/lib/minutes/printColors';
 import WorkspaceSettings from './WorkspaceSettings';
 import { AvatarFace } from './Avatar';
+import { Badged, EarnedBadges } from './PersonBadges';
+import { activeRecently, lastActivity, recognitionsFor } from '@/lib/minutes/badges';
 import SearchDialog from './SearchDialog';
 import { isLanguage, LANGUAGES, translate, type Language } from '@/lib/minutes/i18n';
 import { loadDemoAvatars, mergeAvatars } from './avatarStore';
@@ -2325,7 +2328,9 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
               </Link>
             )}
             <div className="mn-profile">
-              <button className="mn-avatar" onClick={() => navigate('profile')} aria-label="Open your profile"><AvatarFace userId={identity.id} name={identity.name} /></button>
+              <Badged role={member?.role} roleLabel={member && roleName(member.role)}>
+                <button className="mn-avatar" onClick={() => navigate('profile')} aria-label="Open your profile"><AvatarFace userId={identity.id} name={identity.name} /></button>
+              </Badged>
               <span>
                 <strong>{identity.name}</strong>
                 <small>
@@ -2372,6 +2377,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   timeZone: 'Africa/Lagos',
                 })}
               </span>
+              <ThemeToggle />
               {(
                 <button
                   className="mn-icon-button mn-notification"
@@ -3074,11 +3080,14 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                     <div className="mn-member-list">
                       {workspace.members.map((m) => (
                         <div className="mn-member-row" key={m.userId}>
-                          <span className="mn-avatar"><AvatarFace userId={m.userId} name={m.name} /></span>
+                          <Badged role={m.role} roleLabel={roleName(m.role)} active={activeRecently(lastActivity(m.userId, scoped))}>
+                            <span className="mn-avatar"><AvatarFace userId={m.userId} name={m.name} /></span>
+                          </Badged>
                           <div>
                             <strong>
                               {m.name}
                               {m.userId === identity.id ? ' (you)' : ''}
+                              <EarnedBadges items={recognitionsFor(m.userId, scoped, scopedGoals)} />
                             </strong>
                             <small>{m.email}</small>
                           </div>
