@@ -23,6 +23,8 @@ import {
 import type { MinutesGoal } from '@/lib/minutes/goals';
 import { formatDate, initials } from './shared';
 import { AvatarFace, AvatarPicker } from './Avatar';
+import { Badged, BadgeShelf, roleName } from './PersonBadges';
+import { recognitionsFor } from '@/lib/minutes/badges';
 import { accessLabels, type Identity } from './context';
 
 const kindLabels = {
@@ -58,6 +60,10 @@ export default function ProfileView({
   children?: ReactNode;
 }) {
   const authored = records.filter((record) => record.authorId === identity.id);
+  const current = workspaces.find((space) => space.id === currentWorkspaceId);
+  const currentRole = current && membership(current, identity.id)?.role;
+  const recognitions = recognitionsFor(identity.id, records, goals);
+  const earned = recognitions.filter((item) => item.earned).length;
   const approvedByMe = records.filter((record) =>
     record.history.some(
       (event) => event.action === 'approve' && event.actorId === identity.id
@@ -98,7 +104,9 @@ export default function ProfileView({
   return (
     <div className="mn-profile-layout">
       <section className="mn-profile-card">
-        <span className="mn-profile-avatar"><AvatarFace userId={identity.id} name={identity.name} /></span>
+        <Badged large role={currentRole} roleLabel={current && currentRole && roleName(current.kind, currentRole)}>
+          <span className="mn-profile-avatar"><AvatarFace userId={identity.id} name={identity.name} /></span>
+        </Badged>
         <h2>{identity.name}</h2>
         <p>
           <FiMail /> {identity.email}
@@ -129,6 +137,18 @@ export default function ProfileView({
             <strong>{myMilestones.length}</strong>
             <span>milestones to do</span>
           </div>
+        </section>
+        <section className="mn-panel mn-profile-section">
+          <div className="mn-panel-heading">
+            <h2>
+              Badges{' '}
+              <span className="mn-count">
+                {earned} of {recognitions.length}
+              </span>
+            </h2>
+            <p>Earned by keeping good records. Counted from the records and goals you can see.</p>
+          </div>
+          <BadgeShelf items={recognitions} />
         </section>
         <section className="mn-panel mn-profile-section">
           <div className="mn-panel-heading">

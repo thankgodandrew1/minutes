@@ -31,6 +31,8 @@ import {
 import type { InvitationSummary } from '@/lib/minutes/invitations';
 import { Dialog, formatDate, request, useConfirm } from './shared';
 import { AvatarFace } from './Avatar';
+import { Badged, roleName } from './PersonBadges';
+import { activeRecently, lastActivity } from '@/lib/minutes/badges';
 import {
   accessHelp,
   accessLabels,
@@ -587,7 +589,9 @@ export default function SpacesView({
                   const access = accessIn(person, kind, open.id)!;
                   return (
                     <li key={person.userId}>
-                      <span className="mn-avatar"><AvatarFace userId={person.userId} name={person.name} /></span>
+                      <Badged role={person.role} roleLabel={roleName(ctx.workspace.kind, person.role)} active={activeRecently(lastActivity(person.userId, records))}>
+                        <span className="mn-avatar"><AvatarFace userId={person.userId} name={person.name} /></span>
+                      </Badged>
                       <span className="mn-people-name">
                         <strong>
                           {person.name}

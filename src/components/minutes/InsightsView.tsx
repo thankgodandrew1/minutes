@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent } from 'react';
 import { FiAlertCircle, FiBarChart2, FiCalendar, FiCheckCircle, FiClock, FiGrid, FiList, FiMoon } from 'react-icons/fi';
 import { computeInsights, monthLabel, QUIET_DAYS, type InsightProgress, type WorkspaceInsights } from '@/lib/minutes/insights';
 import type { MinutesRecord } from '@/lib/minutes/types';
@@ -168,14 +168,14 @@ export default function InsightsView({ ctx, records, demoProgress }: { ctx: View
           </div>
         ) : (
           <>
-            <div className="mn-heatmap" style={{ gridTemplateColumns: `minmax(120px, 1.4fr) repeat(${months.length}, minmax(28px, 1fr)) minmax(72px, auto)` }}>
+            <div className="mn-heatmap" style={{ '--mn-heat-months': months.length } as CSSProperties}>
               <span />
               {months.map((month) => (
                 <span key={month} className="mn-heatmap-month">
                   {monthLabel(month)}
                 </span>
               ))}
-              <span className="mn-heatmap-month">Last meeting</span>
+              <span className="mn-heatmap-month mn-heatmap-last">Last meeting</span>
               {spaces.map((space) => (
                 <div key={space.key} className="mn-heatmap-row">
                   <strong>{space.name}</strong>

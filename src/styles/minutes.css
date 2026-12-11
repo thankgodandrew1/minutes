@@ -1117,6 +1117,15 @@
   --mn-heat-2: #9278e1;
   --mn-heat-3: #6f4fd1;
   --mn-heat-4: #4d2fa6;
+  /* Badges on people's pictures */
+  --mn-mark-ink: #ffffff;
+  --mn-mark-owner: #e8a317;
+  --mn-mark-owner-ink: #3d2900;
+  --mn-mark-admin: #6f4fd1;
+  --mn-mark-branch: #2c8a80;
+  --mn-mark-secretary: #b04f92;
+  --mn-mark-verified: #2a74d8;
+  --mn-mark-active: #1f9d55;
   /* Original names, kept for existing rules */
   --mn-ink: #232334;
   --mn-muted: #82818e;
@@ -1188,6 +1197,15 @@
     --mn-heat-2: #5741ad;
     --mn-heat-3: #7d62e2;
     --mn-heat-4: #b4a1ff;
+    /* Badges on people's pictures */
+    --mn-mark-ink: #ffffff;
+    --mn-mark-owner: #f2b843;
+    --mn-mark-owner-ink: #2b1d00;
+    --mn-mark-admin: #7b5fe0;
+    --mn-mark-branch: #2c8a80;
+    --mn-mark-secretary: #b8569a;
+    --mn-mark-verified: #3582e8;
+    --mn-mark-active: #2fb86a;
     /* Original names, kept for existing rules */
     --mn-ink: #eeeaf6;
     --mn-muted: #a29cae;
@@ -1282,6 +1300,9 @@
   flex-direction: column;
   padding: 32px 18px 0;
   z-index: 30;
+  /* Scrolls whenever its sections are taller than the window, at any zoom. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .mn-brand {
   display: flex;
@@ -4385,8 +4406,47 @@
   .mn-app {
     background: #fff;
   }
+  /* Printing shows the page you are on without the navigation around it. An open
+     dialog prints on its own, and an open record prints as its A4 document. */
+  .mn-main-shell {
+    margin-left: 0 !important;
+  }
+  /* Charts and progress bars are drawn with background colours, which browsers
+     leave out of printouts unless told to keep them. */
+  .mn-main {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* A page break goes between cards, not through them. A card holding a table can
+     be longer than a page, so it breaks between rows instead. */
+  .mn-panel:not(:has(table)),
+  .mn-summary-card,
+  .mn-kpi,
+  .mn-goal-card,
+  .mn-goal-strip,
+  .mn-review-card,
+  .mn-welcome-card,
+  .mn-preserve-card,
+  .mn-votes-hero,
+  .mn-memories-hero,
+  .mn-main tr {
+    break-inside: avoid;
+  }
+  /* Paper cannot scroll sideways: tables wrap their text to fit the page. */
+  .mn-main .mn-table {
+    white-space: normal;
+  }
+  .mn-table-wrap,
+  .mn-insight-table-wrap {
+    overflow: visible;
+  }
+  .mn-insight-chart-head .mn-tabs,
   .mn-sidebar,
-  .mn-main-shell,
+  .mn-sidebar-backdrop,
+  .mn-skip,
+  .mn-topbar,
+  .mn-demo-banner,
+  .mn-app:has(> .mn-overlay) .mn-main-shell,
   .mn-toast,
   .mn-dialog-heading > .mn-icon-button,
   .mn-detail-controls,
@@ -9435,6 +9495,7 @@
 }
 .mn-heatmap {
   display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) repeat(var(--mn-heat-months, 6), minmax(28px, 1fr)) minmax(72px, auto);
   gap: 4px;
   align-items: center;
 }
@@ -9465,7 +9526,7 @@
   color: var(--mn-text-4);
   text-align: center;
 }
-.mn-heatmap-month:last-child {
+.mn-heatmap-month.mn-heatmap-last {
   text-align: left;
   padding-left: 8px;
 }
@@ -9705,11 +9766,14 @@
     display: none;
   }
   .mn-heatmap {
-    grid-template-columns: minmax(90px, 1fr) repeat(6, minmax(22px, 1fr)) !important;
+    grid-template-columns: minmax(90px, 1fr) repeat(var(--mn-heat-months, 6), minmax(22px, 1fr));
   }
   .mn-heatmap-row > small,
-  .mn-heatmap-month:last-child {
+  .mn-heatmap-last {
     display: none;
+  }
+  .mn-insight-chart-head {
+    flex-wrap: wrap;
   }
   .mn-chart-tip {
     white-space: normal;
@@ -10750,4 +10814,182 @@
     flex: 1;
     justify-content: center;
   }
+}
+
+/* Badges on people's pictures: one mark for what they do, a dot when they have been active this week */
+.mn-badged {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.mn-person-mark {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--mn-mark-ink);
+  box-shadow: 0 0 0 2px var(--mn-card);
+}
+.mn-person-mark svg {
+  width: 10px;
+  height: 10px;
+}
+.mn-mark-owner {
+  background: var(--mn-mark-owner);
+  color: var(--mn-mark-owner-ink);
+}
+.mn-mark-head_admin {
+  background: var(--mn-mark-admin);
+}
+.mn-mark-branch_admin {
+  background: var(--mn-mark-branch);
+}
+.mn-mark-secretary {
+  background: var(--mn-mark-secretary);
+}
+.mn-mark-verified {
+  background: var(--mn-mark-verified);
+}
+.mn-mark-verified svg {
+  width: 12px;
+  height: 12px;
+}
+.mn-active-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mn-mark-active);
+  box-shadow: 0 0 0 2px var(--mn-card);
+}
+.mn-badged-large .mn-person-mark {
+  right: 2px;
+  bottom: 12px;
+  width: 28px;
+  height: 28px;
+  box-shadow: 0 0 0 3px var(--mn-card);
+}
+.mn-badged-large .mn-person-mark svg {
+  width: 15px;
+  height: 15px;
+}
+.mn-badged-large .mn-mark-verified svg {
+  width: 18px;
+  height: 18px;
+}
+.mn-earned {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: -4px;
+}
+/* Round medallions, so they never read as buttons. */
+.mn-earned-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: var(--mn-tint-4);
+  color: var(--mn-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--mn-line-accent);
+  cursor: default;
+}
+.mn-earned-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.mn-badge-shelf {
+  list-style: none;
+  margin: 0;
+  padding: 0 23px 23px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.mn-badge-shelf li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--mn-line);
+  border-radius: 12px;
+  background: var(--mn-surface-1);
+}
+.mn-badge-shelf li > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.mn-badge-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--mn-surface-2);
+  color: var(--mn-text-6);
+}
+.mn-badge-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.mn-badge-shelf .mn-earned-card {
+  background: var(--mn-card);
+  border-color: var(--mn-line-accent-soft);
+}
+.mn-earned-card .mn-badge-icon {
+  background: var(--mn-tint-4);
+  color: var(--mn-accent-ink);
+  box-shadow: inset 0 0 0 1.5px var(--mn-line-accent);
+}
+.mn-badge-shelf strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--mn-text-strong);
+}
+.mn-badge-shelf small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--mn-text-4);
+}
+.mn-badge-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.mn-badge-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--mn-tint-2);
+  overflow: hidden;
+}
+.mn-badge-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mn-accent-bright);
+}
+.mn-badge-progress em,
+.mn-badge-earned {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--mn-text-5);
+  white-space: nowrap;
+}
+.mn-badge-earned {
+  display: inline-block;
+  margin-top: 6px;
+  font-weight: 650;
+  color: var(--mn-success-text);
 }
