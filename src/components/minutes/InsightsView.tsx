@@ -120,7 +120,7 @@ export default function InsightsView({ ctx, records, demoProgress }: { ctx: View
         <header className="mn-insight-chart-head">
           <div>
             <h3 id="meetings-per-month">Meetings per month</h3>
-            <small>Each square is one month. Darker means more meetings recorded.</small>
+            <small>Each square is one month. The stronger the purple, the more meetings were recorded.</small>
           </div>
           <div className="mn-tabs" role="tablist" aria-label="Show as">
             <button role="tab" aria-selected={!asTable} className={!asTable ? 'mn-active' : ''} onClick={() => setAsTable(false)}>

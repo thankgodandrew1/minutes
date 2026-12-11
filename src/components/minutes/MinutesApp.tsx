@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import SignOutButton from './SignOutButton';
+import ThemeToggle from './ThemeToggle';
 import RolePresets from './RolePresets';
 import { assignableRoles } from '@/lib/minutes/roles';
 import {
@@ -2366,6 +2367,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
                   timeZone: 'Africa/Lagos',
                 })}
               </span>
+              <ThemeToggle />
               {(
                 <button
                   className="mn-icon-button mn-notification"
