@@ -534,6 +534,7 @@ async function write(
       status: 'open',
       priority: body.priority === 'urgent' ? 'urgent' : 'normal',
       assigneeId: actor.id,
+      unreadCount: customer && body.customerVisible === true ? 1 : 0,
       notes: [
         {
           at: now,
@@ -792,8 +793,6 @@ async function change(
       }))
     )
       throw new HttpError(400, 'Choose an active support operator.');
-    if (body.priority !== undefined)
-      changes.priority = check(body.priority, ['normal', 'urgent'], 'priority');
     let customerId = existing.reporterId as string | null;
     if (body.accountEmail !== undefined) {
       const customer = await customerByEmail(emailField(body.accountEmail));
@@ -828,6 +827,29 @@ async function change(
     const visibility = body.visibility === 'customer' ? 'customer' : 'internal';
     if (note && visibility === 'customer' && !customerId)
       throw new HttpError(400, 'Link a customer before sending a reply.');
+    const nextStatus =
+      (changes.status as string | undefined) || existing.status;
+    if (nextStatus === 'resolved' && existing.status !== 'resolved') {
+      if (!note)
+        throw new HttpError(400, 'Write a resolution before closing the case.');
+      if (customerId && visibility !== 'customer')
+        throw new HttpError(400, 'Send the resolution to the customer.');
+      changes.resolvedAt = new Date();
+      changes.resolvedBy = actor.id;
+    } else if (nextStatus !== 'resolved' && existing.status === 'resolved') {
+      changes.resolvedAt = null;
+      changes.resolvedBy = null;
+    }
+    if (
+      nextStatus === 'waiting' &&
+      existing.status !== 'waiting' &&
+      customerId &&
+      (!note || visibility !== 'customer')
+    )
+      throw new HttpError(
+        400,
+        'Ask the customer what you need before marking the case as waiting.'
+      );
     await auditOperator(actor.id, 'case.updated', 'attempted', 'case', id);
     const updated = await OperatorCase.findOneAndUpdate(
       { id },
@@ -844,6 +866,9 @@ async function change(
                   text: note,
                 },
               },
+              ...(visibility === 'customer'
+                ? { $inc: { unreadCount: 1 } }
+                : {}),
             }
           : {}),
       },
@@ -855,6 +880,8 @@ async function change(
   }
   if (section === 'incidents') {
     const changes: Record<string, unknown> = { updatedAt: new Date() };
+    const existing = await OperatorIncident.findOne({ id });
+    if (!existing) throw new HttpError(404, 'Incident not found.');
     if (body.status !== undefined)
       changes.status = check(
         body.status,
@@ -870,6 +897,17 @@ async function change(
     const note = body.note ? input(() => noteField(body.note)) : null;
     if (Object.keys(changes).length === 1 && !note)
       throw new HttpError(400, 'Nothing to change.');
+    const nextStatus =
+      (changes.status as string | undefined) || existing.status;
+    if (nextStatus === 'resolved' && existing.status !== 'resolved') {
+      if (!note)
+        throw new HttpError(400, 'Record the resolution in the timeline.');
+      changes.resolvedAt = new Date();
+      changes.resolvedBy = actor.id;
+    } else if (nextStatus !== 'resolved' && existing.status === 'resolved') {
+      changes.resolvedAt = null;
+      changes.resolvedBy = null;
+    }
     await auditOperator(
       actor.id,
       'incident.updated',

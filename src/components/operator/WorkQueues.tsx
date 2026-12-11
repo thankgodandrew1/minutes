@@ -17,6 +17,7 @@ type CaseRow = {
   priority: string;
   createdAt: string;
   updatedAt: string;
+  resolvedAt?: string | null;
   workspaceId?: string | null;
   workspaceName?: string | null;
   reporter?: { id: string; name: string; email: string } | null;
@@ -37,6 +38,7 @@ type IncidentRow = {
   status: string;
   createdAt: string;
   updatedAt: string;
+  resolvedAt?: string | null;
   updates?: { at: string; authorId: string; text: string }[];
 };
 type Agent = { userId: string; email: string };
@@ -125,6 +127,12 @@ export function CaseDesk({
     if (refreshKey >= 0) load();
   }, [load, refreshKey]);
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  useEffect(() => {
     api('/api/operator/console?section=case_agents')
       .then((result) => setAgents(result.rows || []))
       .catch(() => setAgents([]));
@@ -210,7 +218,17 @@ export function CaseDesk({
         status: updateStatus,
         priority: updatePriority,
         assigneeId: updateAssignee || null,
-        ...(updateNote.trim() ? { note: updateNote, visibility } : {}),
+        ...(updateNote.trim()
+          ? {
+              note: updateNote,
+              visibility:
+                selected.reporter &&
+                updateStatus !== selected.status &&
+                ['waiting', 'resolved'].includes(updateStatus)
+                  ? 'customer'
+                  : visibility,
+            }
+          : {}),
       });
       setNotice('Case updated.');
       await openCase(selected.id);
@@ -555,6 +573,29 @@ export function CaseDesk({
                       Assigned to {selected.assigneeEmail || 'nobody yet'}
                     </span>
                   </div>
+                  {selected.status === 'resolved' ? (
+                    <p className="op-context">
+                      Resolved
+                      {selected.resolvedAt
+                        ? ` on ${when(selected.resolvedAt)}`
+                        : ''}
+                      . A customer reply reopens this case.
+                    </p>
+                  ) : (
+                    <button
+                      className="op-primary op-resolve-shortcut"
+                      type="button"
+                      onClick={() => {
+                        setUpdateStatus('resolved');
+                        setVisibility(
+                          selected.reporter ? 'customer' : 'internal'
+                        );
+                        document.getElementById('op-case-note')?.focus();
+                      }}
+                    >
+                      Resolve case
+                    </button>
+                  )}
                   {!selected.reporter && (
                     <div className="op-link-customer">
                       <h3>Link the customer</h3>
@@ -643,9 +684,16 @@ export function CaseDesk({
                         Status
                         <select
                           value={updateStatus}
-                          onChange={(event) =>
-                            setUpdateStatus(event.target.value)
-                          }
+                          onChange={(event) => {
+                            setUpdateStatus(event.target.value);
+                            if (
+                              selected.reporter &&
+                              ['waiting', 'resolved'].includes(
+                                event.target.value
+                              )
+                            )
+                              setVisibility('customer');
+                          }}
                         >
                           <option value="open">Open</option>
                           <option value="waiting">Waiting on customer</option>
@@ -682,27 +730,57 @@ export function CaseDesk({
                       </select>
                     </label>
                     <label>
-                      Message or internal note
+                      {updateStatus === 'resolved' &&
+                      selected.status !== 'resolved'
+                        ? 'Resolution summary'
+                        : updateStatus === 'waiting' &&
+                            selected.status !== 'waiting'
+                          ? 'Question for the customer'
+                          : 'Message or internal note'}
                       <textarea
+                        id="op-case-note"
                         value={updateNote}
                         onChange={(event) => setUpdateNote(event.target.value)}
                         maxLength={2000}
                         rows={4}
                         placeholder="What changed?"
+                        required={
+                          (updateStatus === 'resolved' &&
+                            selected.status !== 'resolved') ||
+                          (updateStatus === 'waiting' &&
+                            selected.status !== 'waiting' &&
+                            !!selected.reporter)
+                        }
                       />
                     </label>
-                    <label>
-                      Visibility
-                      <select
-                        value={visibility}
-                        onChange={(event) => setVisibility(event.target.value)}
-                        disabled={!selected.reporter}
-                      >
-                        <option value="customer">Reply to customer</option>
-                        <option value="internal">Internal note</option>
-                      </select>
-                    </label>
-                    <button disabled={busy}>Save update</button>
+                    {selected.reporter &&
+                    ['waiting', 'resolved'].includes(updateStatus) &&
+                    updateStatus !== selected.status ? (
+                      <p className="op-hint">
+                        This message will be visible to the customer. They can
+                        reply to reopen a resolved case.
+                      </p>
+                    ) : (
+                      <label>
+                        Visibility
+                        <select
+                          value={visibility}
+                          onChange={(event) =>
+                            setVisibility(event.target.value)
+                          }
+                          disabled={!selected.reporter}
+                        >
+                          <option value="customer">Reply to customer</option>
+                          <option value="internal">Internal note</option>
+                        </select>
+                      </label>
+                    )}
+                    <button disabled={busy}>
+                      {updateStatus === 'resolved' &&
+                      selected.status !== 'resolved'
+                        ? 'Send resolution and close'
+                        : 'Save update'}
+                    </button>
                   </form>
                 </div>
               )
@@ -766,6 +844,12 @@ export function IncidentDesk({
   useEffect(() => {
     if (refreshKey >= 0) load();
   }, [load, refreshKey]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [load]);
   async function openIncident(id: string) {
     try {
       const result = await api(
@@ -1084,7 +1168,10 @@ export function IncidentDesk({
                         </label>
                       </div>
                       <label>
-                        Timeline update
+                        {updateStatus === 'resolved' &&
+                        selected.status !== 'resolved'
+                          ? 'Resolution and follow-up'
+                          : 'Timeline update'}
                         <textarea
                           value={updateNote}
                           onChange={(event) =>
@@ -1093,9 +1180,18 @@ export function IncidentDesk({
                           rows={4}
                           maxLength={2000}
                           placeholder="What changed?"
+                          required={
+                            updateStatus === 'resolved' &&
+                            selected.status !== 'resolved'
+                          }
                         />
                       </label>
-                      <button disabled={busy}>Save update</button>
+                      <button disabled={busy}>
+                        {updateStatus === 'resolved' &&
+                        selected.status !== 'resolved'
+                          ? 'Resolve incident'
+                          : 'Save update'}
+                      </button>
                     </form>
                   )}
                 </div>

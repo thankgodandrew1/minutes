@@ -34,7 +34,12 @@ export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-    const replay = () => navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'REPLAY_SAVES' })).catch(() => undefined);
+    const replay = () =>
+      navigator.serviceWorker.ready
+        .then((registration) =>
+          registration.active?.postMessage({ type: 'REPLAY_SAVES' })
+        )
+        .catch(() => undefined);
     window.addEventListener('online', replay);
     replay();
     return () => window.removeEventListener('online', replay);
@@ -49,11 +54,15 @@ export default function App({ Component, pageProps }: AppProps) {
     router.pathname.startsWith('/verify/') ||
     router.pathname === '/seal-key' ||
     router.pathname === '/offline' ||
-    router.pathname === '/operator';
+    router.pathname === '/operator' ||
+    router.pathname === '/support';
 
   return (
     <UserProvider>
-      <Head><link rel="manifest" href="/site.webmanifest" /><meta name="theme-color" content="#7052ce" /></Head>
+      <Head>
+        <link rel="manifest" href="/site.webmanifest" />
+        <meta name="theme-color" content="#7052ce" />
+      </Head>
       {isPublicPage ? (
         <Component {...pageProps} />
       ) : (

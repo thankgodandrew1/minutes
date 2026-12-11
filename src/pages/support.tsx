@@ -1,6 +1,7 @@
 import type { GetServerSideProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   FiArrowLeft,
@@ -19,6 +20,8 @@ type CaseSummary = {
   category: string;
   workspaceId: string | null;
   status: 'open' | 'waiting' | 'resolved';
+  unreadCount: number;
+  resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -45,9 +48,11 @@ const date = (value: string) => new Date(value).toLocaleString();
 const label = (value: string) => value.replace(/_/g, ' ');
 
 export default function SupportPage({ user }: Props) {
+  const router = useRouter();
   const [tab, setTab] = useState<'requests' | 'new'>('requests');
   const [rows, setRows] = useState<CaseSummary[]>([]);
   const [total, setTotal] = useState(0);
+  const [unreadCases, setUnreadCases] = useState(0);
   const [page, setPage] = useState(1);
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
   const [selected, setSelected] = useState<CaseDetail | null>(null);
@@ -67,6 +72,7 @@ export default function SupportPage({ user }: Props) {
       const result = await request(`/api/support/cases?page=${page}`);
       setRows(result.rows || []);
       setTotal(result.total || 0);
+      setUnreadCases(result.unreadCases || 0);
       setError('');
     } catch (cause) {
       setError(
@@ -85,6 +91,29 @@ export default function SupportPage({ user }: Props) {
       .then((result) => setWorkspaces(result.workspaces || []))
       .catch(() => setWorkspaces([]));
   }, []);
+  useEffect(() => {
+    if (!router.isReady || typeof router.query.case !== 'string') return;
+    request(`/api/support/cases?id=${encodeURIComponent(router.query.case)}`)
+      .then(async (result) => {
+        setSelected(result.case);
+        setTab('requests');
+        if (result.case.unreadCount) {
+          const read = await request('/api/support/cases', 'PATCH', {
+            action: 'read',
+            id: result.case.id,
+          }).catch(() => null);
+          if (read) {
+            setRows((current) =>
+              current.map((row) =>
+                row.id === result.case.id ? { ...row, unreadCount: 0 } : row
+              )
+            );
+            setUnreadCases((current) => Math.max(0, current - 1));
+          }
+        }
+      })
+      .catch(() => setError('That request could not be opened.'));
+  }, [router.isReady, router.query.case]);
 
   async function openCase(id: string) {
     setError('');
@@ -94,6 +123,20 @@ export default function SupportPage({ user }: Props) {
       );
       setSelected(result.case);
       setTab('requests');
+      if (result.case.unreadCount) {
+        const read = await request('/api/support/cases', 'PATCH', {
+          action: 'read',
+          id,
+        }).catch(() => null);
+        if (read) {
+          setRows((current) =>
+            current.map((row) =>
+              row.id === id ? { ...row, unreadCount: 0 } : row
+            )
+          );
+          setUnreadCases((current) => Math.max(0, current - 1));
+        }
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Unable to open request.'
@@ -196,6 +239,9 @@ export default function SupportPage({ user }: Props) {
             onClick={() => setTab('requests')}
           >
             <FiMessageCircle /> Your requests <span>{total}</span>
+            {unreadCases > 0 && (
+              <em className={styles.unreadSummary}>{unreadCases} new</em>
+            )}
           </button>
           <button
             className={tab === 'new' ? styles.active : ''}
@@ -306,6 +352,9 @@ export default function SupportPage({ user }: Props) {
                 >
                   <span className={styles.caseTop}>
                     <strong>{row.title}</strong>
+                    {row.unreadCount > 0 && (
+                      <span className={styles.newReply}>New reply</span>
+                    )}
                     <span className={`${styles.status} ${styles[row.status]}`}>
                       {label(row.status)}
                     </span>
@@ -359,6 +408,22 @@ export default function SupportPage({ user }: Props) {
                         : ''}
                     </p>
                   </div>
+                  {selected.status === 'resolved' && (
+                    <div className={styles.resolvedNotice}>
+                      Resolved
+                      {selected.resolvedAt
+                        ? ` on ${date(selected.resolvedAt)}`
+                        : ''}
+                      . If the issue is still there, reply below and the case
+                      will reopen.
+                    </div>
+                  )}
+                  {selected.status === 'waiting' && (
+                    <div className={styles.waitingNotice}>
+                      Support is waiting for your reply. Respond below when you
+                      are ready.
+                    </div>
+                  )}
                   <div className={styles.messages}>
                     {selected.messages.length ? (
                       selected.messages.map((item, index) => (
@@ -388,7 +453,9 @@ export default function SupportPage({ user }: Props) {
                   </div>
                   <form className={styles.reply} onSubmit={sendReply}>
                     <label>
-                      Reply to support
+                      {selected.status === 'resolved'
+                        ? 'Still need help? Reopen this request'
+                        : 'Reply to support'}
                       <textarea
                         value={reply}
                         onChange={(event) => setReply(event.target.value)}
@@ -399,7 +466,10 @@ export default function SupportPage({ user }: Props) {
                       />
                     </label>
                     <button className={styles.primary} disabled={busy}>
-                      <FiSend /> Send reply
+                      <FiSend />{' '}
+                      {selected.status === 'resolved'
+                        ? 'Reopen request'
+                        : 'Send reply'}
                     </button>
                   </form>
                 </>

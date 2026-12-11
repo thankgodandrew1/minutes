@@ -1,7 +1,7 @@
 import Image from 'next/image';
+import Link from 'next/link';
 import { useUser } from '@/lib/auth/client';
 import { useState } from 'react';
-// import Link from 'next/link';
 
 export default function AccountHeader() {
   const { user } = useUser();
@@ -18,8 +18,9 @@ export default function AccountHeader() {
           <Image
             width={40}
             height={40}
-            src="/images/favicon.ico"
-            alt="logo image"
+            src="/favicon.svg"
+            alt="Minutes"
+            unoptimized
             className="w-10 h-10 mr-2 ml-2 rounded shadow-2xl"
           />
           <h1 className="text-3xl font-bold">Minutes</h1>
@@ -57,13 +58,13 @@ export default function AccountHeader() {
                   aria-orientation="vertical"
                   aria-labelledby="options-menu"
                 >
-                  <a
+                  <Link
                     className="block w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                     role="menuitem"
                     href="/logout"
                   >
                     Logout
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

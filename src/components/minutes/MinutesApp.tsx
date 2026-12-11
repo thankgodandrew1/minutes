@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import SupportLauncher from './SupportLauncher';
 import SignOutButton from './SignOutButton';
 import ThemeToggle from './ThemeToggle';
 import RolePresets from './RolePresets';
@@ -4322,6 +4323,7 @@ function MinutesWorkspace({ user, authAvailable }: MinutesPageProps) {
             </div>
           </Dialog>
         )}
+        {user && <SupportLauncher workspaceId={workspace?.id} workspaceName={workspace?.name} />}
       </div>
     </>
   );

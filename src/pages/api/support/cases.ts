@@ -31,6 +31,8 @@ function customerView(row: Record<string, unknown>, detail = false) {
     category: row.category || 'other',
     workspaceId: row.workspaceId || null,
     status: row.status,
+    unreadCount: row.unreadCount || 0,
+    resolvedAt: row.resolvedAt || null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(detail
@@ -70,20 +72,25 @@ export default async function handler(
           ? pageValue
           : 1;
       const filter = { reporterId: user.id };
-      const [rows, total] = await Promise.all([
+      const [rows, total, unreadCases] = await Promise.all([
         OperatorCase.find(filter)
           .sort({ updatedAt: -1, id: -1 })
           .skip((page - 1) * pageSize)
           .limit(pageSize)
           .select(
-            'id title category workspaceId status createdAt updatedAt -_id'
+            'id title category workspaceId status unreadCount resolvedAt createdAt updatedAt -_id'
           )
           .lean(),
         OperatorCase.countDocuments(filter),
+        OperatorCase.countDocuments({
+          reporterId: user.id,
+          unreadCount: { $gt: 0 },
+        }),
       ]);
       return res.json({
         rows: rows.map((row) => customerView(row)),
         total,
+        unreadCases,
         page,
         pageSize,
       });
@@ -131,6 +138,7 @@ export default async function handler(
         status: 'open',
         priority: 'normal',
         assigneeId: null,
+        unreadCount: 0,
         notes: [
           {
             at: now,
@@ -147,6 +155,14 @@ export default async function handler(
     }
     if (req.method === 'PATCH') {
       const id = textField(req.body?.id, 'Case ID', 100);
+      if (req.body?.action === 'read') {
+        const result = await OperatorCase.updateOne(
+          { id, reporterId: user.id },
+          { $set: { unreadCount: 0 } }
+        );
+        if (!result.matchedCount) throw new HttpError(404, 'Case not found.');
+        return res.json({ ok: true });
+      }
       const note = textField(req.body?.message, 'Reply', 2000);
       const row = await OperatorCase.findOne({ id, reporterId: user.id });
       if (!row) throw new HttpError(404, 'Case not found.');
@@ -167,7 +183,12 @@ export default async function handler(
       await OperatorCase.updateOne(
         { id, reporterId: user.id },
         {
-          $set: { status: 'open', updatedAt: new Date() },
+          $set: {
+            status: 'open',
+            resolvedAt: null,
+            resolvedBy: null,
+            updatedAt: new Date(),
+          },
           $push: {
             notes: {
               at: new Date(),

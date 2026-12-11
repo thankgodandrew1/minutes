@@ -126,6 +126,9 @@ export const OperatorCase = reusableModel(
       },
       priority: { type: String, enum: ['normal', 'urgent'], required: true },
       assigneeId: { type: String, default: null },
+      unreadCount: { type: Number, default: 0, min: 0 },
+      resolvedAt: { type: Date, default: null },
+      resolvedBy: { type: String, default: null },
       notes: [
         {
           _id: false,
@@ -161,6 +164,8 @@ export const OperatorIncident = reusableModel(
         enum: ['investigating', 'monitoring', 'resolved'],
         required: true,
       },
+      resolvedAt: { type: Date, default: null },
+      resolvedBy: { type: String, default: null },
       updates: [
         {
           _id: false,

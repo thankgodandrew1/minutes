@@ -107,6 +107,21 @@
   border-radius: 9px;
   font-size: 11px;
 }
+.unreadSummary {
+  font-size: 11px;
+  font-style: normal;
+  color: #6749c4;
+  font-weight: 800;
+}
+.newReply {
+  background: #e8e0fb;
+  color: #6547bd;
+  border-radius: 20px;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 .tabs .active {
   color: #6847c8;
   border-bottom-color: #7052ce;
@@ -215,6 +230,22 @@
   font-size: 12px;
   color: #817b93;
   margin: 0;
+}
+.resolvedNotice,
+.waitingNotice {
+  margin: 18px 30px 0;
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.resolvedNotice {
+  background: #e9f7ed;
+  color: #216d43;
+}
+.waitingNotice {
+  background: #fff4dc;
+  color: #8d6317;
 }
 .messages {
   padding: 28px 30px;
@@ -384,6 +415,35 @@
 .pager button:disabled {
   color: #aaa;
   cursor: default;
+}
+@media screen {
+  :global(:root[data-theme='dark']) .page { background: var(--mn-canvas); color: var(--mn-text-strong); }
+  :global(:root[data-theme='dark']) .header,
+  :global(:root[data-theme='dark']) .list,
+  :global(:root[data-theme='dark']) .detail,
+  :global(:root[data-theme='dark']) .form { background: var(--mn-card); border-color: var(--mn-border); }
+  :global(:root[data-theme='dark']) .brand,
+  :global(:root[data-theme='dark']) .empty h3,
+  :global(:root[data-theme='dark']) .emptyDetail h2 { color: var(--mn-text-strong); }
+  :global(:root[data-theme='dark']) .intro p,
+  :global(:root[data-theme='dark']) .form > p,
+  :global(:root[data-theme='dark']) .caseMeta,
+  :global(:root[data-theme='dark']) .detailHead p,
+  :global(:root[data-theme='dark']) .empty,
+  :global(:root[data-theme='dark']) .emptyDetail { color: var(--mn-text-3); }
+  :global(:root[data-theme='dark']) .caseRow { background: var(--mn-card); border-color: var(--mn-border); }
+  :global(:root[data-theme='dark']) .caseRow:hover,
+  :global(:root[data-theme='dark']) .selected { background: var(--mn-surface-2); }
+  :global(:root[data-theme='dark']) .listHead,
+  :global(:root[data-theme='dark']) .detailHead,
+  :global(:root[data-theme='dark']) .reply,
+  :global(:root[data-theme='dark']) .tabs { border-color: var(--mn-border); }
+  :global(:root[data-theme='dark']) .form input,
+  :global(:root[data-theme='dark']) .form select,
+  :global(:root[data-theme='dark']) .form textarea,
+  :global(:root[data-theme='dark']) .reply textarea { background: var(--mn-surface-1); color: var(--mn-text-strong); border-color: var(--mn-border); }
+  :global(:root[data-theme='dark']) .ownMessage { background: var(--mn-tint-2); }
+  :global(:root[data-theme='dark']) .staffMessage { background: var(--mn-surface-2); }
 }
 @media (max-width: 760px) {
   .header {

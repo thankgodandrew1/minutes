@@ -294,6 +294,23 @@ try {
     200
   );
   const supportId = String(supportAccount?._id || '');
+  const supportPage = await request(
+    '/support',
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(supportPage.status, 200);
+  assert.match(supportPage.text, /How can we help/);
+  assert.ok(!supportPage.text.includes('/images/favicon.ico'));
+  assert.equal(
+    (await request('/support', 'GET', undefined, base, new Map())).status,
+    307
+  );
+  pass(
+    'support page renders directly for members and sends visitors to sign-in'
+  );
   const granted = await request(
     '/api/operator/console?section=operators',
     'POST',
@@ -506,6 +523,37 @@ try {
   assert.equal(afterReply.data.case.messages.length, 2);
   assert.equal(afterReply.data.case.messages[1].text, 'Please try again now.');
   assert.equal(
+    (await request('/api/support/cases', 'GET', undefined, base, supportJar))
+      .data.unreadCases,
+    1
+  );
+  assert.equal(
+    (
+      await request('/api/support/cases', 'PATCH', {
+        action: 'read',
+        id: caseId,
+      })
+    ).status,
+    404
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/support/cases',
+        'PATCH',
+        { action: 'read', id: caseId },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (await request('/api/support/cases', 'GET', undefined, base, supportJar))
+      .data.unreadCases,
+    0
+  );
+  assert.equal(
     (
       await request(
         '/api/support/cases',
@@ -529,6 +577,92 @@ try {
     ).data.case.status,
     'open'
   );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        { id: caseId, status: 'resolved' },
+        base,
+        supportJar
+      )
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: caseId,
+          status: 'resolved',
+          note: 'Internal only',
+          visibility: 'internal',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: caseId,
+          status: 'resolved',
+          note: 'We repaired the save action.',
+          visibility: 'customer',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  const resolvedCase = await request(
+    `/api/support/cases?id=${caseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(resolvedCase.data.case.status, 'resolved');
+  assert.ok(resolvedCase.data.case.resolvedAt);
+  assert.equal(
+    resolvedCase.data.case.messages.at(-1).text,
+    'We repaired the save action.'
+  );
+  assert.equal(
+    (await request('/api/support/cases', 'GET', undefined, base, supportJar))
+      .data.unreadCases,
+    1
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/support/cases',
+        'PATCH',
+        { id: caseId, message: 'The issue returned.' },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  const reopenedCase = await request(
+    `/api/support/cases?id=${caseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(reopenedCase.data.case.status, 'open');
+  assert.equal(reopenedCase.data.case.resolvedAt, null);
+  pass('resolution requires a visible explanation and a customer can reopen');
   pass(
     'customer cases link identity, hide internal notes and keep replies private to the reporter'
   );
@@ -606,6 +740,30 @@ try {
     200,
     `Incident: ${incident.status} ${incident.data?.error || ''}`
   );
+  assert.equal(
+    (
+      await request('/api/operator/console?section=incidents', 'PATCH', {
+        id: incident.data.id,
+        status: 'resolved',
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await request('/api/operator/console?section=incidents', 'PATCH', {
+        id: incident.data.id,
+        status: 'resolved',
+        note: 'Service recovered and monitoring is complete.',
+      })
+    ).status,
+    200
+  );
+  const resolvedIncident = await request(
+    `/api/operator/console?section=incidents&id=${incident.data.id}`
+  );
+  assert.equal(resolvedIncident.data.incident.status, 'resolved');
+  assert.ok(resolvedIncident.data.incident.resolvedAt);
   pass('incident persisted');
   assert.equal(
     (

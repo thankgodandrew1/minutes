@@ -9,21 +9,21 @@ const LoadingSpinner: React.FC<LoadingProps> = ({ isLoading }) => {
 
   return (
     <div
-      className="
-    flex items-center justify-center h-screen"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f6f6fb]"
+      role="status"
+      aria-live="polite"
     >
-      <div
-        className="
-      rounded-full border-4 border-gray-300 p-1"
-      >
-        <Image
-          src="/images/favicon.ico"
-          alt="Logo"
-          width={40}
-          height={40}
-          className="rounded-full animate-spin"
-        />
-      </div>
+      <Image
+        src="/favicon.svg"
+        alt=""
+        width={48}
+        height={48}
+        unoptimized
+        className="rounded-xl shadow-sm"
+      />
+      <span className="text-sm font-medium text-[#6b6286]">
+        Opening Minutes…
+      </span>
     </div>
   );
 };
