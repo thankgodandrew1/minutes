@@ -370,6 +370,7 @@ export default function AuthScreen({
             {mode === 'reset' && (
               <Link href={href('forgot')}>Request a new reset link</Link>
             )}
+            <Link href="/support/guest">Cannot sign in? Contact support</Link>
           </div>
           {localEmail && (
             <div className="mn-local-email-note">

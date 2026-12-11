@@ -26,6 +26,7 @@ import {
 } from '@/lib/operator/policy';
 import { hashToken, newSetupCode } from '@/lib/operator/totp';
 import { featureKeys, featureList } from '@/lib/operator/flags';
+import { notifyCustomer, notifyTeam } from '@/lib/operator/supportMail';
 
 const pageOf = (value: unknown) => {
   const page = Number(value);
@@ -161,15 +162,16 @@ async function enrichCases(rows: Array<Record<string, unknown>>) {
     const account = accountMap.get(id);
     return {
       ...row,
-      reporter: id
-        ? {
-            id,
-            name: String(
-              account?.name || row.reporterName || 'Unnamed customer'
-            ),
-            email: String(account?.email || row.reporterEmail || ''),
-          }
-        : null,
+      reporter:
+        id || row.reporterEmail
+          ? {
+              id,
+              name: String(
+                account?.name || row.reporterName || 'Unnamed customer'
+              ),
+              email: String(account?.email || row.reporterEmail || ''),
+            }
+          : null,
       workspaceName: workspaceMap.get(String(row.workspaceId || '')) || null,
       assigneeEmail: assigneeMap.get(String(row.assigneeId || '')) || null,
     };
@@ -386,9 +388,37 @@ async function listing(section: string, req: NextApiRequest) {
       /^[a-f0-9]{24}$/i.test(req.query.assignee)
     )
       filter.assigneeId = req.query.assignee;
-    const [rows, total] = await Promise.all([
+    const overdue = {
+      status: 'open',
+      source: { $in: ['customer', 'guest'] },
+      notes: {
+        $not: {
+          $elemMatch: { authorType: 'operator', visibility: 'customer' },
+        },
+      },
+      $or: [
+        {
+          priority: 'urgent',
+          createdAt: { $lt: new Date(Date.now() - 60 * 60_000) },
+        },
+        {
+          priority: 'normal',
+          createdAt: { $lt: new Date(Date.now() - 4 * 60 * 60_000) },
+        },
+      ],
+    };
+    if (req.query.queue === 'overdue') filter.$and = [overdue];
+    if (req.query.queue === 'unassigned') {
+      filter.assigneeId = null;
+      filter.status = { $ne: 'resolved' };
+    }
+    const [rows, total, unassignedCount, overdueCount] = await Promise.all([
       OperatorCase.find(filter)
-        .sort({ updatedAt: -1, id: -1 })
+        .sort(
+          req.query.queue === 'overdue'
+            ? { createdAt: 1, id: 1 }
+            : { updatedAt: -1, id: -1 }
+        )
         .skip(skip)
         .limit(pageSize)
         .select(
@@ -396,8 +426,19 @@ async function listing(section: string, req: NextApiRequest) {
         )
         .lean(),
       OperatorCase.countDocuments(filter),
+      OperatorCase.countDocuments({
+        assigneeId: null,
+        status: { $ne: 'resolved' },
+      }),
+      OperatorCase.countDocuments(overdue),
     ]);
-    return { rows: await enrichCases(rows), total, page };
+    return {
+      rows: await enrichCases(rows),
+      total,
+      page,
+      unassignedCount,
+      overdueCount,
+    };
   }
   if (section === 'incidents') {
     if (typeof req.query.id === 'string') {
@@ -562,6 +603,8 @@ async function write(
       updatedAt: now,
     });
     await auditOperator(actor.id, 'case.create', 'succeeded', 'case', id);
+    if (customer && body.customerVisible === true)
+      await notifyCustomer(id, customer.email, title, 'reply').catch(() => {});
     return { id };
   }
   if (section === 'incidents') {
@@ -818,6 +861,14 @@ async function change(
     let customerId = existing.reporterId as string | null;
     if (body.accountEmail !== undefined) {
       const customer = await customerByEmail(emailField(body.accountEmail));
+      if (
+        existing.guestEmail &&
+        existing.guestEmail !== customer.email.toLowerCase()
+      )
+        throw new HttpError(
+          409,
+          'A verified guest case cannot be linked to another email.'
+        );
       if (customerId && customerId !== customer.id)
         throw new HttpError(
           409,
@@ -847,14 +898,19 @@ async function change(
     if (Object.keys(changes).length === 1 && !note)
       throw new HttpError(400, 'Nothing to change.');
     const visibility = body.visibility === 'customer' ? 'customer' : 'internal';
-    if (note && visibility === 'customer' && !customerId)
+    if (
+      note &&
+      visibility === 'customer' &&
+      !customerId &&
+      !existing.guestEmail
+    )
       throw new HttpError(400, 'Link a customer before sending a reply.');
     const nextStatus =
       (changes.status as string | undefined) || existing.status;
     if (nextStatus === 'resolved' && existing.status !== 'resolved') {
       if (!note)
         throw new HttpError(400, 'Write a resolution before closing the case.');
-      if (customerId && visibility !== 'customer')
+      if ((customerId || existing.guestEmail) && visibility !== 'customer')
         throw new HttpError(400, 'Send the resolution to the customer.');
       changes.resolvedAt = new Date();
       changes.resolvedBy = actor.id;
@@ -865,7 +921,7 @@ async function change(
     if (
       nextStatus === 'waiting' &&
       existing.status !== 'waiting' &&
-      customerId &&
+      (customerId || existing.guestEmail) &&
       (!note || visibility !== 'customer')
     )
       throw new HttpError(
@@ -902,6 +958,21 @@ async function change(
         'This case changed. Reload its details before saving.'
       );
     await auditOperator(actor.id, 'case.updated', 'succeeded', 'case', id);
+    if (changes.assigneeId && changes.assigneeId !== existing.assigneeId)
+      await notifyTeam(
+        id,
+        updated.title,
+        'assignment',
+        String(changes.assigneeId)
+      ).catch(() => {});
+    if (note && visibility === 'customer' && updated.reporterEmail)
+      await notifyCustomer(
+        id,
+        String(updated.reporterEmail),
+        updated.title,
+        nextStatus === 'resolved' ? 'resolved' : 'reply',
+        updated.source === 'guest'
+      ).catch(() => {});
     return { ok: true };
   }
   if (section === 'incidents') {

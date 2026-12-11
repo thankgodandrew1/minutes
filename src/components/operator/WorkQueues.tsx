@@ -73,9 +73,11 @@ const label = (value: string) => value.replace(/_/g, ' ');
 export function CaseDesk({
   role,
   refreshKey = 0,
+  initialCaseId,
 }: {
   role: OperatorRole;
   refreshKey?: number;
+  initialCaseId?: string;
 }) {
   const [rows, setRows] = useState<CaseRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -84,6 +86,9 @@ export function CaseDesk({
   const [status, setStatus] = useState('active');
   const [priority, setPriority] = useState('all');
   const [assignee, setAssignee] = useState('all');
+  const [queue, setQueue] = useState('all');
+  const [unassignedCount, setUnassignedCount] = useState(0);
+  const [overdueCount, setOverdueCount] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selected, setSelected] = useState<CaseRow | null>(null);
   const selectedRef = useRef<CaseRow | null>(null);
@@ -119,10 +124,13 @@ export function CaseDesk({
         if (status !== 'all') params.set('status', status);
         if (priority !== 'all') params.set('priority', priority);
         if (assignee !== 'all') params.set('assignee', assignee);
+        if (queue !== 'all') params.set('queue', queue);
         const result = await api(`/api/operator/console?${params}`);
         const list = (result.rows || []) as CaseRow[];
         setRows(list);
         setTotal(result.total || 0);
+        setUnassignedCount(result.unassignedCount || 0);
+        setOverdueCount(result.overdueCount || 0);
         if (!silent) setError('');
       } catch (cause) {
         if (!silent)
@@ -133,7 +141,7 @@ export function CaseDesk({
         if (!silent) setLoading(false);
       }
     },
-    [page, q, status, priority, assignee]
+    [page, q, status, priority, assignee, queue]
   );
 
   useEffect(() => {
@@ -204,7 +212,7 @@ export function CaseDesk({
     };
   }, [selectedId, create, refreshKey]);
 
-  async function openCase(id: string) {
+  const openCase = useCallback(async (id: string) => {
     try {
       const result = await api(
         `/api/operator/console?section=cases&id=${encodeURIComponent(id)}`
@@ -224,7 +232,10 @@ export function CaseDesk({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to open case.');
     }
-  }
+  }, []);
+  useEffect(() => {
+    if (initialCaseId) openCase(initialCaseId);
+  }, [initialCaseId, openCase]);
 
   async function lookupCustomer() {
     setBusy(true);
@@ -441,6 +452,42 @@ export function CaseDesk({
           ))}
         </select>
       </div>
+      <div className="op-queue-focus" aria-label="Case queues">
+        <button
+          type="button"
+          className={queue === 'all' ? 'op-queue-focus-active' : ''}
+          onClick={() => {
+            setQueue('all');
+            setPage(1);
+          }}
+        >
+          All cases
+        </button>
+        <button
+          type="button"
+          className={queue === 'unassigned' ? 'op-queue-focus-active' : ''}
+          onClick={() => {
+            setQueue('unassigned');
+            setPage(1);
+          }}
+        >
+          Unassigned <strong>{unassignedCount}</strong>
+        </button>
+        <button
+          type="button"
+          className={queue === 'overdue' ? 'op-queue-focus-active' : ''}
+          onClick={() => {
+            setQueue('overdue');
+            setPage(1);
+          }}
+        >
+          Awaiting first reply <strong>{overdueCount}</strong>
+        </button>
+      </div>
+      <p className="op-queue-guidance">
+        First reply target: urgent within 1 hour, normal within 4 hours. The
+        clock starts when a customer opens a case.
+      </p>
       <div className="op-queue-summary">
         {loading ? 'Loading cases…' : `${total} cases`} · Page {page} of{' '}
         {Math.max(1, Math.ceil(total / 25))}
@@ -471,7 +518,10 @@ export function CaseDesk({
             </span>
             <span>
               <small>{row.assigneeEmail || 'Unassigned'}</small>
-              <small>Updated {when(row.updatedAt)}</small>
+              <small>
+                {queue === 'overdue' ? 'Opened' : 'Updated'}{' '}
+                {when(queue === 'overdue' ? row.createdAt : row.updatedAt)}
+              </small>
             </span>
           </button>
         ))}

@@ -27,6 +27,7 @@ if (process.env.MONGODB_DNS_SERVERS)
   );
 const email = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
 const supportEmail = `operator-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
+const guestEmail = `guest-test-${Date.now()}-${randomBytes(3).toString('hex')}@example.invalid`;
 const password = randomBytes(24).toString('base64url');
 const operatorPassword = randomBytes(24).toString('base64url');
 const supportOperatorPassword = randomBytes(24).toString('base64url');
@@ -718,6 +719,199 @@ try {
   pass(
     'customer cases link identity, hide internal notes and keep replies private to the reporter'
   );
+  const guestJar = new Map();
+  assert.equal(
+    (
+      await request(
+        '/api/support/guest',
+        'POST',
+        {
+          action: 'request',
+          name: 'Locked Out',
+          email: guestEmail,
+          title: 'Cannot access account',
+          category: 'account',
+          message: 'I cannot sign in.',
+        },
+        base,
+        guestJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    await db
+      .collection('minutes_operator_cases')
+      .countDocuments({ guestEmail }),
+    0
+  );
+  const guestFiles = await readdir(path.join(process.cwd(), '.local-mail'));
+  const verificationMail = (
+    await Promise.all(
+      guestFiles.map(async (file) =>
+        JSON.parse(
+          await readFile(path.join(process.cwd(), '.local-mail', file), 'utf8')
+        )
+      )
+    )
+  ).find((mail) => mail.to === guestEmail && mail.subject.includes('Confirm'));
+  const verifyUrl = verificationMail?.text.match(
+    /https?:\/\/[^\s]+\/support\/guest\?verify=[^\s]+/
+  )?.[0];
+  assert.ok(verifyUrl, 'Guest verification message must contain a link.');
+  const guestToken = new URL(verifyUrl).searchParams.get('verify');
+  const confirmed = await request(
+    '/api/support/guest',
+    'POST',
+    { action: 'verify', token: guestToken },
+    base,
+    guestJar
+  );
+  assert.equal(confirmed.status, 201, `Guest verify: ${confirmed.text}`);
+  const accessToken = new URL(confirmed.data.url).searchParams.get('token');
+  const guestCase = await request(
+    `/api/support/guest?token=${accessToken}`,
+    'GET',
+    undefined,
+    base,
+    guestJar
+  );
+  assert.equal(guestCase.status, 200);
+  assert.equal(guestCase.data.case.messages[0].text, 'I cannot sign in.');
+  assert.equal(
+    (
+      await request(
+        '/api/support/guest?token=invalid',
+        'GET',
+        undefined,
+        base,
+        guestJar
+      )
+    ).status,
+    401
+  );
+  const guestCaseId = guestCase.data.case.id;
+  await db.collection('minutes_operator_cases').updateOne(
+    { id: guestCaseId },
+    {
+      $set: { createdAt: new Date(Date.now() - 5 * 60 * 60_000) },
+    }
+  );
+  const attention = await request(
+    '/api/operator/console?section=cases&queue=overdue',
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(attention.status, 200);
+  assert.ok(attention.data.overdueCount >= 1);
+  assert.ok(attention.data.rows.some((item) => item.id === guestCaseId));
+  const unassigned = await request(
+    '/api/operator/console?section=cases&queue=unassigned',
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.ok(unassigned.data.rows.some((item) => item.id === guestCaseId));
+  const teamGuest = await request(
+    `/api/operator/console?section=cases&id=${guestCaseId}`,
+    'GET',
+    undefined,
+    base,
+    supportJar
+  );
+  assert.equal(teamGuest.data.case.reporter.email, guestEmail);
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: guestCaseId,
+          note: 'Private investigation',
+          visibility: 'internal',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        `/api/support/guest?token=${accessToken}`,
+        'GET',
+        undefined,
+        base,
+        guestJar
+      )
+    ).data.case.messages.length,
+    1
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/operator/console?section=cases',
+        'PATCH',
+        {
+          id: guestCaseId,
+          note: 'Please try again.',
+          visibility: 'customer',
+          status: 'waiting',
+        },
+        base,
+        supportJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        `/api/support/guest?token=${accessToken}`,
+        'GET',
+        undefined,
+        base,
+        guestJar
+      )
+    ).data.case.messages.length,
+    2
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/support/guest',
+        'PATCH',
+        { token: accessToken, message: 'Still locked out.' },
+        base,
+        guestJar
+      )
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await request(
+        `/api/support/guest?token=${accessToken}`,
+        'GET',
+        undefined,
+        base,
+        guestJar
+      )
+    ).data.case.status,
+    'open'
+  );
+  assert.ok(
+    (await db
+      .collection('minutes_operator_mail')
+      .countDocuments({ to: guestEmail, status: 'sent' })) >= 2
+  );
+  pass(
+    'signed-out intake verifies email, limits case access and supports replies'
+  );
   const roleChange = await request(
     '/api/operator/console?section=operators',
     'PATCH',
@@ -903,7 +1097,12 @@ try {
     if (!file.endsWith('.json')) continue;
     const name = path.join(directory, file);
     const message = JSON.parse(await readFile(name, 'utf8'));
-    if (message.to === email || message.to === supportEmail) await unlink(name);
+    if (
+      message.to === email ||
+      message.to === supportEmail ||
+      message.to === guestEmail
+    )
+      await unlink(name);
   }
 }
 console.log(`${passed} connected operator checks passed.`);

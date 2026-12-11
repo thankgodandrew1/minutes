@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import WorkspaceModel from '@/models/MinutesWorkspace';
 import { OperatorCase } from '@/models/MinutesOperator';
+import { notifyCustomer, notifyTeam } from '@/lib/operator/supportMail';
 import {
   authenticated,
   apiError,
@@ -159,6 +160,10 @@ export default async function handler(
         createdAt: now,
         updatedAt: now,
       });
+      await Promise.allSettled([
+        notifyTeam(id, title, 'new'),
+        notifyCustomer(id, user.email, title, 'received'),
+      ]);
       return res.status(201).json({ id });
     }
     if (req.method === 'PATCH') {
@@ -208,6 +213,7 @@ export default async function handler(
           },
         }
       );
+      await notifyTeam(id, row.title, 'reply', row.assigneeId).catch(() => {});
       return res.json({ ok: true });
     }
     return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);

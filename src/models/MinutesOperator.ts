@@ -106,7 +106,7 @@ export const OperatorCase = reusableModel(
       title: { type: String, required: true, maxlength: 160 },
       source: {
         type: String,
-        enum: ['customer', 'operator'],
+        enum: ['customer', 'operator', 'guest'],
         default: 'operator',
       },
       category: {
@@ -119,6 +119,7 @@ export const OperatorCase = reusableModel(
       reporterId: { type: String, default: null },
       reporterName: { type: String, default: null },
       reporterEmail: { type: String, default: null },
+      guestEmail: { type: String, default: null },
       status: {
         type: String,
         enum: ['open', 'waiting', 'resolved'],
@@ -147,6 +148,78 @@ export const OperatorCase = reusableModel(
 );
 indexOnce(OperatorCase.schema, { status: 1, updatedAt: -1 });
 indexOnce(OperatorCase.schema, { reporterId: 1, updatedAt: -1 });
+indexOnce(OperatorCase.schema, { status: 1, assigneeId: 1, createdAt: 1 });
+
+export const OperatorGuestRequest = reusableModel(
+  'MinutesOperatorGuestRequest',
+  new Schema(
+    {
+      tokenHash: { type: String, required: true, unique: true },
+      caseId: { type: String, required: true },
+      verifiedAt: { type: Date, default: null },
+      addressHash: { type: String, required: true },
+      emailHash: { type: String, required: true },
+      email: { type: String, required: true },
+      name: { type: String, required: true },
+      title: { type: String, required: true },
+      message: { type: String, required: true },
+      category: { type: String, required: true },
+      createdAt: { type: Date, required: true },
+      expiresAt: { type: Date, required: true },
+    },
+    { collection: 'minutes_operator_guest_requests', versionKey: false }
+  )
+);
+indexOnce(
+  OperatorGuestRequest.schema,
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0 }
+);
+indexOnce(OperatorGuestRequest.schema, { addressHash: 1, createdAt: -1 });
+indexOnce(OperatorGuestRequest.schema, { emailHash: 1, createdAt: -1 });
+
+export const OperatorGuestLink = reusableModel(
+  'MinutesOperatorGuestLink',
+  new Schema(
+    {
+      tokenHash: { type: String, required: true, unique: true },
+      caseId: { type: String, required: true },
+      email: { type: String, required: true },
+      expiresAt: { type: Date, required: true },
+    },
+    { collection: 'minutes_operator_guest_links', versionKey: false }
+  )
+);
+indexOnce(
+  OperatorGuestLink.schema,
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0 }
+);
+
+export const OperatorMail = reusableModel(
+  'MinutesOperatorMail',
+  new Schema(
+    {
+      key: { type: String, required: true, unique: true },
+      to: { type: String, required: true },
+      subject: { type: String, required: true },
+      text: { type: String, required: true },
+      html: { type: String, required: true },
+      status: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'failed'],
+        required: true,
+      },
+      attempts: { type: Number, required: true },
+      nextAttemptAt: { type: Date, required: true },
+      leaseUntil: { type: Date, default: null },
+      createdAt: { type: Date, required: true },
+      sentAt: { type: Date, default: null },
+    },
+    { collection: 'minutes_operator_mail', versionKey: false }
+  )
+);
+indexOnce(OperatorMail.schema, { status: 1, nextAttemptAt: 1 });
 
 export const OperatorIncident = reusableModel(
   'MinutesOperatorIncident',

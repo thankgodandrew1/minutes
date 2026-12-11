@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-css-tags -- The operator stylesheet loads only on this route. */
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CaseDesk, IncidentDesk } from '../components/operator/WorkQueues';
 import {
@@ -137,6 +138,7 @@ const when = (value: unknown) =>
 const number = (value: unknown) => Number(value || 0).toLocaleString();
 
 export default function OperatorPage() {
+  const router = useRouter();
   const [access, setAccess] = useState<Access | null>(null);
   const [accessError, setAccessError] = useState('');
   const [accessMode, setAccessMode] = useState<'login' | 'setup'>('login');
@@ -184,6 +186,10 @@ export default function OperatorPage() {
   useEffect(() => {
     refreshAccess();
   }, [refreshAccess]);
+  useEffect(() => {
+    if (access?.authenticated && typeof router.query.case === 'string')
+      setSection('cases');
+  }, [access?.authenticated, router.query.case]);
 
   const refresh = useCallback(async () => {
     if (
@@ -542,7 +548,15 @@ export default function OperatorPage() {
         )}
         {section === 'system' && <System value={data.configuration} />}
         {section === 'cases' && (
-          <CaseDesk role={access.role} refreshKey={queueRefresh} />
+          <CaseDesk
+            role={access.role}
+            refreshKey={queueRefresh}
+            initialCaseId={
+              typeof router.query.case === 'string'
+                ? router.query.case
+                : undefined
+            }
+          />
         )}
         {section === 'incidents' && (
           <IncidentDesk role={access.role} refreshKey={queueRefresh} />

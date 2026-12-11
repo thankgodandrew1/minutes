@@ -55,7 +55,8 @@ export default function App({ Component, pageProps }: AppProps) {
     router.pathname === '/seal-key' ||
     router.pathname === '/offline' ||
     router.pathname === '/operator' ||
-    router.pathname === '/support';
+    router.pathname === '/support' ||
+    router.pathname === '/support/guest';
 
   return (
     <UserProvider>

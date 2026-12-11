@@ -970,3 +970,8 @@
     grid-template-columns: 1fr;
   }
 }
+.op-queue-focus { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 4px; }
+.op-queue-focus button { border:1px solid #ded9ec; background:#fff; color:#554d68; border-radius:999px; padding:8px 13px; cursor:pointer; font:inherit; font-size:13px; }
+.op-queue-focus button strong { margin-left:6px; color:#6b49ca; }
+.op-queue-focus .op-queue-focus-active { border-color:#7754ce; background:#eee9fb; color:#5736b2; }
+.op-queue-guidance { margin:0 0 12px; color:#777086; font-size:12px; }
